@@ -208,3 +208,32 @@ export function reviewLink(base: string, href: string, externalHosts: readonly s
     return url.href === source.href ? null : url.href;
   } catch { return null; }
 }
+
+/** Canonical multi-select filters for bookmarks, follows and URLs. Unknown
+ * choices invalidate the whole input. Empty input must be expressed by
+ * omitting the facet so a malformed subscription can never become "all". */
+export function selectedValues<T extends string>(offered: readonly T[], input: unknown): T[] | null {
+  if (!Array.isArray(input) || !input.length || input.length > offered.length) return null;
+  const keys = new Set<string>();
+  for (const value of input) {
+    if (typeof value !== 'string' || !normalize(value)) return null;
+    keys.add(normalize(value));
+  }
+  const result: T[] = [];
+  for (const choice of offered) if (keys.delete(normalize(choice))) result.push(choice);
+  return keys.size ? null : result;
+}
+
+/** Match actual venues across overlapping regions. Search only public records
+ * supplied by the host. Editorial ownership and authorization are independent. */
+export function venueMatcher(areas: readonly Area[], selection: {
+  areas?: readonly string[]; cities?: readonly string[];
+}) {
+  const regions = new Set(selection.areas);
+  const names = new Set((selection.cities ?? []).map(normalize).filter(Boolean));
+  for (const area of areas) {
+    if (regions.has(area.slug)) for (const city of area.cities) if (normalize(city)) names.add(normalize(city));
+  }
+  const unrestricted = selection.areas === undefined && selection.cities === undefined;
+  return (city?: string | null) => unrestricted || (!!city && names.has(normalize(city)));
+}

@@ -70,3 +70,17 @@ test('review links use exact hosts and keep secrets out', () => {
   assert.equal(lead('https://portal.example/book'),'https://portal.example/book');
   for (const value of ['#top','https://portal.example.evil/','/a?token=1','//user@a.example','javascript:void(0)','http://portal.example/','//portal.example:8080/']) assert.equal(lead(value),null);
 });
+
+test('a single venue can belong to overlapping regions without changing staff scope', async () => {
+  const { selectedValues, venueMatcher } = await import('@kontourai/directory');
+  const regions = [{slug:'north',name:'North',cities:['Union','Old Town']},
+    {slug:'east',name:'East',cities:['Union','Bay']}];
+  assert.deepEqual(selectedValues(['Union','West','Bay'],[' west ','UNION','West']),['Union','West']);
+  for (const bad of [[],null,{},'West',[1],[''],['Union','typo']]) assert.equal(selectedValues(['Union','West'],bad),null);
+  const match=venueMatcher(regions,{areas:['north','east'],cities:['South']});
+  assert.deepEqual(['union','OLD  TOWN','Bay','South','West',null].filter(match),['union','OLD  TOWN','Bay','South']);
+  assert.equal(venueMatcher(regions,{areas:['missing']})('Union'),false);
+  assert.equal(venueMatcher(regions,{cities:[]})('Union'),false);
+  assert.equal(venueMatcher(regions,{})(null),true);
+  assert.deepEqual(selectedScope(['north'],'east'),[]);
+});

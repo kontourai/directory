@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.2.0/kontourai-directory-0.2.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.5.0/kontourai-directory-0.5.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -62,3 +62,12 @@ job scheduling determine the actual run.
 Use `reviewLink(base, href, externalHosts)` to select candidate links from
 a trusted source and explicitly approved external hosts. This does not authorize
 network access. Apply the host's egress and robots rules before fetching.
+
+### Search across areas
+
+Use `selectedValues(offered, input)` to validate a non-empty multi-select filter.
+It returns choices in the offered order or null if any choice is invalid. Omit
+a facet for an unrestricted search. Pass validated area slugs and cities to
+`venueMatcher(site.areas, { areas, cities })` and filter the public collection
+once using each venue city. A record that matches two regions appears once.
+Keep moderator grants separate using `selectedScope`.
