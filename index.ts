@@ -164,3 +164,47 @@ export function readiness<T>(rows: readonly T[], criteria: Record<string,(row:T)
   }
   return { total:rows.length, complete, missing, percent:rows.length ? Math.round(100*complete/rows.length) : null };
 }
+
+/** Scope the evidence to the rows being displayed. A failed refresh is
+ * separate from a positive dispute about the published information. */
+export function evidenceCoverage<T>(rows: readonly T[], checked: (row: T) => boolean,
+  flags: { verified?: boolean; disputed?: boolean } = {}) {
+  const total = rows.length;
+  const covered = rows.filter(checked).length;
+  const status = flags.disputed ? 'review' : !total ? 'pending' : flags.verified ? 'verified'
+    : covered === total ? 'checked' : covered ? 'partial' : 'unconfirmed';
+  return { total, covered, status } as const;
+}
+
+/** All times are epoch milliseconds. Repeated failures respect the same
+ * minimum interval as completed attempts. A newly opened window can advance
+ * a refresh, but only once and never through a hold. */
+export function refreshWindow(input: {
+  now: number; lastAttempt: number | null; interval: number;
+  hold?: boolean; opening?: number | null; cooldown?: number;
+}) {
+  const { now, lastAttempt, interval, hold, opening, cooldown = 0 } = input;
+  if (![now, lastAttempt ?? now, interval, opening ?? now, cooldown].every(Number.isFinite)
+      || interval <= 0 || cooldown < 0) throw new RangeError('Invalid refresh timing');
+  if (hold) return { due: false, next: null };
+  const normal = lastAttempt === null ? now : lastAttempt + interval;
+  const event = opening != null && (lastAttempt === null || lastAttempt < opening)
+    ? opening : Infinity;
+  const next = Math.max(Math.min(event, normal), lastAttempt === null ? now : lastAttempt + cooldown);
+  return { due: next <= now, next };
+}
+
+/** Public leads for a reviewer. Never carry query strings, credentials,
+ * nonstandard ports or arbitrary third-party hosts into a directory. */
+export function reviewLink(base: string, href: string, externalHosts: readonly string[] = []) {
+  try {
+    const source = new URL(base);
+    const url = new URL(href, source);
+    if (url.href.length > 1500 || url.search || url.username || url.password || url.port ||
+        !['http:', 'https:'].includes(url.protocol) ||
+        (url.origin !== source.origin && (url.protocol !== 'https:' || !externalHosts.includes(url.hostname)))) return null;
+    url.hash = '';
+    source.hash = '';
+    return url.href === source.href ? null : url.href;
+  } catch { return null; }
+}

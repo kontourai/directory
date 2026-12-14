@@ -45,3 +45,28 @@ test('readiness counts rows once and preserves the denominator',()=>{
   assert.deepEqual(readiness([0,1,2],tests),{complete:1,total:3,percent:33,missing:{current:1,priced:2}});
   assert.equal(readiness([],tests).percent,null);
 });
+
+import { evidenceCoverage, refreshWindow, reviewLink } from '@kontourai/directory';
+test('evidence is about the displayed rows, with disputes taking priority', () => {
+  assert.equal(evidenceCoverage([], Boolean, {verified:true}).status,'pending');
+  assert.equal(evidenceCoverage([1,0], Boolean).status,'partial');
+  assert.equal(evidenceCoverage([1], Boolean).status,'checked');
+  assert.equal(evidenceCoverage([0], Boolean).status,'unconfirmed');
+  assert.equal(evidenceCoverage([0], Boolean, {verified:true}).status,'verified');
+  assert.equal(evidenceCoverage([1], Boolean, {verified:true,disputed:true}).status,'review');
+});
+test('opening windows advance an attempt once and respect holds', () => {
+  const a={now:12,lastAttempt:10,interval:10,cooldown:3,opening:12};
+  assert.deepEqual(refreshWindow(a),{due:false,next:13});
+  assert.equal(refreshWindow({...a,now:13}).due,true);
+  assert.equal(refreshWindow({...a,lastAttempt:12}).next,22);
+  assert.equal(refreshWindow({...a,hold:true}).next,null);
+  assert.equal(refreshWindow({...a,lastAttempt:null}).due,true);
+  assert.throws(()=>refreshWindow({...a,interval:NaN}));
+});
+test('review links use exact hosts and keep secrets out', () => {
+  const lead=href=>reviewLink('https://a.example/learn',href,['portal.example']);
+  assert.equal(lead('/dates#s'),'https://a.example/dates');
+  assert.equal(lead('https://portal.example/book'),'https://portal.example/book');
+  for (const value of ['#top','https://portal.example.evil/','/a?token=1','//user@a.example','javascript:void(0)','http://portal.example/','//portal.example:8080/']) assert.equal(lead(value),null);
+});

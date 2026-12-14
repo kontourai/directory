@@ -45,3 +45,20 @@ request returns null. The result contains the cost and original items.
 Use `readiness(rows, {current: row => row.checkedAt >= cutoff, priced: row => row.price != null})`
 to measure complete rows and missing fields against a common population.
 The host chooses its freshness cutoff. An empty population has no percentage.
+
+### Evidence and refreshes
+
+Use `evidenceCoverage(rows, checked, flags)` on the exact set of records a visitor can see.
+Only pass `disputed` for a conflict affecting published facts. Missing rows return
+`pending` even when the parent has been verified. A successful crawl alone does
+not establish verification.
+
+Use `refreshWindow` with epoch milliseconds and a host-defined interval in
+milliseconds. Supply the most recent attempt, including failures. A hold gives
+a null next time. An opening after that attempt may shorten the interval while
+respecting the cooldown. The result describes eligibility. Batch capacity and
+job scheduling determine the actual run.
+
+Use `reviewLink(base, href, externalHosts)` to select candidate links from
+a trusted source and explicitly approved external hosts. This does not authorize
+network access. Apply the host's egress and robots rules before fetching.
