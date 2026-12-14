@@ -99,3 +99,68 @@ export function sharedSlots<T extends string>(slots: readonly T[], selections: r
   const choices = selections.map(selection => new Set(selection));
   return [...new Set(slots)].filter(slot => choices.every(selection => selection.has(slot)));
 }
+
+export type Window = { start: number; end: number };
+const valid = (window: Window) =>
+  Number.isFinite(window.start) && Number.isFinite(window.end) && window.start < window.end;
+
+/** Compare half-open intervals in one caller-supplied unit and time zone.
+ * An invalid or missing interval cannot establish coverage. */
+export function coverage(required: Window, offered: readonly (Window | null)[]) {
+  if (!valid(required)) throw new RangeError('Invalid required window');
+  let cursor = required.start;
+  let partial = false;
+  for (const window of offered.filter((w): w is Window => !!w && valid(w)).sort((a,b) => a.start-b.start)) {
+    if (window.start >= required.end || window.end <= required.start) continue;
+    partial = true;
+    if (window.start > cursor) break;
+    cursor = Math.max(cursor, window.end);
+    if (cursor >= required.end) return 'full';
+  }
+  if (offered.some(w => !w || !valid(w))) return 'unknown';
+  return partial ? 'partial' : 'none';
+}
+
+/** Find the least expensive non-overlapping combination covering a small
+ * set of required slots. Callers filter eligibility and other conflicts.
+ * Costs are non-negative integer minor units. Ties prefer fewer bookings. */
+export function leastCostCover<T>(required: readonly string[], choices: readonly T[],
+  slots: (item: T) => readonly string[], cost: (item: T) => number | null) {
+  const keys = [...new Set(required)];
+  if (keys.length > 12) throw new RangeError('At most 12 slots');
+  type Solution = { cost: number; items: T[] };
+  const best = new Map<number,Solution>([[0, {cost:0,items:[]}]]);
+  for (const item of choices) {
+    const price = cost(item);
+    if (price === null || !Number.isSafeInteger(price) || price < 0) continue;
+    const offered = new Set(slots(item));
+    const mask = keys.reduce((n,key,i) => offered.has(key) ? n | (1 << i) : n, 0);
+    if (!mask) continue;
+    for (const [used, prior] of best) {
+      if (used & mask) continue;
+      const next = prior.cost + price;
+      if (!Number.isSafeInteger(next)) continue;
+      const current = best.get(used | mask);
+      if (!current || current.cost > next || (current.cost === next && current.items.length > prior.items.length + 1))
+        best.set(used | mask, {cost:next,items:[...prior.items,item]});
+    }
+  }
+  return best.get((1 << keys.length)-1) ?? null;
+}
+
+/** Independent health criteria over the same population. Empty sets have
+ * no score. A complete record meets every criterion. */
+export function readiness<T>(rows: readonly T[], criteria: Record<string,(row:T)=>boolean>) {
+  const checks = Object.entries(criteria);
+  if (!checks.length) throw new RangeError('Missing criteria');
+  const missing: Record<string,number> = Object.fromEntries(checks.map(([key])=>[key,0]));
+  let complete = 0;
+  for (const row of rows) {
+    let ready = true;
+    for (const [key, passes] of checks) {
+      if (!passes(row)) { missing[key]++; ready = false; }
+    }
+    if (ready) complete++;
+  }
+  return { total:rows.length, complete, missing, percent:rows.length ? Math.round(100*complete/rows.length) : null };
+}

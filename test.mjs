@@ -23,3 +23,25 @@ test('scope, new matches and mutual availability', () => {
   assert.deepEqual(sharedSlots(['a'],[['a'],[]]),[]);
   assert.deepEqual(sharedSlots(['a'],[]),[]);
 });
+
+import {coverage, leastCostCover, readiness} from '@kontourai/directory';
+test('coverage respects gaps, unknown times and unsorted touching intervals', () => {
+  const need = {start:9,end:17};
+  assert.equal(coverage(need,[{start:12,end:17},{start:8,end:12}]),'full');
+  assert.equal(coverage(need,[{start:13,end:17},{start:8,end:12}]),'partial');
+  assert.equal(coverage(need,[{start:13,end:17},null]),'unknown');
+  assert.equal(coverage(need,[{start:17,end:19}]),'none');
+  assert.throws(()=>coverage({start:1,end:1},[]));
+});
+test('least cost across a week rejects gaps, duplicate days and unknown prices', () => {
+  const solve = (rows) => leastCostCover(['a','b','c'],rows,r=>[...r[0]],r=>r[1]);
+  assert.equal(solve([['ab',10],['bc',10],['c',null],['c',-1]]),null);
+  assert.equal(solve([['abc',80],['a',10],['bc',40],['ab',45],['c',0]]).cost,45);
+  assert.equal(solve([['ab',45],['c',0],['abc',45]]).items.length,1);
+  assert.throws(()=>leastCostCover(Array.from({length:13},(_,i)=>String(i)),[],()=>[],()=>0));
+});
+test('readiness counts rows once and preserves the denominator',()=>{
+  const tests = {current:r=>r>0,priced:r=>r>1};
+  assert.deepEqual(readiness([0,1,2],tests),{complete:1,total:3,percent:33,missing:{current:1,priced:2}});
+  assert.equal(readiness([],tests).percent,null);
+});

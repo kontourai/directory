@@ -32,3 +32,16 @@ Run `npm ci && npm test` to build and test with Node 22 or later.
 Use a separate database, authentication project, storage, email sender and analytics property per independent site. The library runs in memory. It provides no tenant isolation. A geographic filter cannot be used to isolate customers.
 
 Keep each site's evidence requirements, review roles, item schema, matching policy, pricing and regulatory decisions in the host. A date check never implies seat availability. A workshop may need a prerequisite and tool list where CampFit needs grade eligibility and pickup times.
+
+### Planning and quality
+
+Use `coverage(required, offered)` to compare time windows in a single time zone.
+Pass null for unknown hours. Adjacent periods can cover the whole requested interval.
+Use `leastCostCover(required, choices, slots, cost)` for up to 12 distinct slots,
+such as weekdays of a workshop. Filter choices for eligibility, hours, conflicts
+outside those slots and availability first. Each required slot can occur once.
+Use integer minor currency units or null for an unknown price. An impossible
+request returns null. The result contains the cost and original items.
+Use `readiness(rows, {current: row => row.checkedAt >= cutoff, priced: row => row.price != null})`
+to measure complete rows and missing fields against a common population.
+The host chooses its freshness cutoff. An empty population has no percentage.
