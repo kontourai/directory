@@ -71,3 +71,15 @@ a facet for an unrestricted search. Pass validated area slugs and cities to
 `venueMatcher(site.areas, { areas, cities })` and filter the public collection
 once using each venue city. A record that matches two regions appears once.
 Keep moderator grants separate using `selectedScope`.
+
+### Planning and preference matches
+
+Use `planOverview(slots, selections, rules)` for one participant. Define how
+each selected record covers a slot, whether two records overlap and what
+each costs in integer minor units. The last selection per ID wins. The result
+reports uncovered slots, conflicting IDs, a known subtotal and an unpriced
+count. Decide whether a partial slot counts as covered in the host.
+
+`explainFit(criteria)` separates matched, mismatched and missing preferences.
+Use null for missing evidence and undefined for preferences the user skipped.
+An empty set of criteria never produces a positive match.

@@ -237,3 +237,44 @@ export function venueMatcher(areas: readonly Area[], selection: {
   const unrestricted = selection.areas === undefined && selection.cities === undefined;
   return (city?: string | null) => unrestricted || (!!city && names.has(normalize(city)));
 }
+
+/** Summarize one participant's selections. Amounts use integer minor units.
+ * Callers decide eligibility, date boundaries and whether two choices conflict. */
+export function planOverview<T>(slots: readonly string[], selections: readonly T[], rules: {
+  id: (item:T)=>string;
+  covers: (item:T,slot:string)=>boolean;
+  conflicts: (left:T,right:T)=>boolean;
+  cost: (item:T)=>number|null;
+}) {
+  const distinct = [...new Map(selections.map(item=>[rules.id(item),item])).values()];
+  const conflicts = new Set<string>();
+  let subtotal = 0, unpriced = 0;
+  for (const [i,item] of distinct.entries()) {
+    const cost = rules.cost(item);
+    if (cost === null || !Number.isSafeInteger(cost) || cost < 0) unpriced++;
+    else {
+      subtotal += cost;
+      if (!Number.isSafeInteger(subtotal)) throw new RangeError('Total exceeds safe precision');
+    }
+    for (let j=0;j<i;j++) {
+      if (rules.conflicts(item,distinct[j])) {
+        conflicts.add(rules.id(item));
+        conflicts.add(rules.id(distinct[j]));
+      }
+    }
+  }
+  const gaps = [...new Set(slots)].filter(slot=>!distinct.some(item=>rules.covers(item,slot)));
+  return { count:distinct.length, conflicts, subtotal, unpriced, gaps };
+}
+
+/** Return the criteria that match, conflict or need confirmation without
+ * treating an absent observation as a match. Ignore disabled criteria. */
+export function explainFit<K extends string>(criteria: Record<K, boolean|null|undefined>) {
+  const matched:K[]=[], missing:K[]=[], mismatched:K[]=[];
+  for (const key of Object.keys(criteria) as K[]) {
+    const result = criteria[key];
+    if (result === undefined) continue;
+    (result === null ? missing : result ? matched : mismatched).push(key);
+  }
+  return { matched, missing, mismatched, fits:matched.length>0 && !missing.length && !mismatched.length };
+}

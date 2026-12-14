@@ -84,3 +84,18 @@ test('a single venue can belong to overlapping regions without changing staff sc
   assert.equal(venueMatcher(regions,{})(null),true);
   assert.deepEqual(selectedScope(['north'],'east'),[]);
 });
+
+import { planOverview, explainFit } from '@kontourai/directory';
+test('plan summaries separate unknown prices, deduplicate and count only selected slots',()=>{
+  const a={id:'a',slot:'M',cost:1200}, b={id:'b',slot:'M',cost:null};
+  const result=planOverview(['M','T','T'],[a,a,b],{
+    id:x=>x.id, covers:(x,key)=>x.slot===key, conflicts:(x,y)=>x.slot===y.slot,cost:x=>x.cost
+  });
+  assert.deepEqual(result,{count:2,conflicts:new Set(['a','b']),subtotal:1200,unpriced:1,gaps:['T']});
+});
+test('fit explanations separate unknown and mismatched criteria',()=>{
+  assert.deepEqual(explainFit({slot:true,level:null,city:false,type:undefined}),
+    {matched:['slot'],missing:['level'],mismatched:['city'],fits:false});
+  assert.equal(explainFit({}).fits,false);
+  assert.equal(explainFit({slot:true}).fits,true);
+});
