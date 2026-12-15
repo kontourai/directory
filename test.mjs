@@ -138,3 +138,17 @@ test('excludes transaction paths and repeated calendar aliases before applying t
   assert.deepEqual(discoveryLinks('https://p.example/camps',hrefs.map(href=>({href,rank:1})),
     {limit:3,visited:['https://p.example/schedule/']}),['https://p.example/calendar','https://p.example/cartography']);
 });
+
+test('retries only the requested failures within the normal window and respects a release', () => {
+  const attempt = (failures, delays = [2, 24]) => ({now:15,lastAttempt:10,interval:70,cooldown:4,retry:{failures,delays}});
+  assert.deepEqual(refreshWindow(attempt(1)), {due:true,next:14});
+  assert.deepEqual(refreshWindow(attempt(2)), {due:false,next:34});
+  for (const n of [0, 3, 4]) assert.equal(refreshWindow(attempt(n)).next,80);
+  assert.equal(refreshWindow(attempt(1,[100])).next,80);
+  assert.equal(refreshWindow({...attempt(1),hold:true}).next,null);
+  assert.equal(refreshWindow({...attempt(2),opening:18}).next,18);
+  assert.equal(announcedRefresh({...attempt(1),revisit:99}).next,99);
+  assert.equal(announcedRefresh({...attempt(1),revisit:9}).next,14);
+  for (const n of [-1,0.5,NaN]) assert.throws(()=>refreshWindow(attempt(n)));
+  for (const n of [-1,0,Infinity,NaN]) assert.throws(()=>refreshWindow(attempt(1,[n])));
+});

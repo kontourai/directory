@@ -95,3 +95,10 @@ in the caller. `corroborate` accepts an exact value only when all required
 authorities supply fresh, distinct captures for the same subject. Assign each
 authority from a trusted registry. Multiple URLs can share an authority.
 The host owns approval policy, evidence persistence and rollback.
+
+For transient read errors, pass `retry: { failures: 1, delays: [900000, 86400000] }`
+to `refreshWindow` or `announcedRefresh`. Count consecutive failures of the
+same source. Reset on success or a source change. The first failure can retry
+after 15 minutes, the second after a day. Later failures use the regular
+interval. A retry never delays a normal check, bypasses a hold or cooldown,
+or preempts a scheduled release. Handle permanent failures separately.

@@ -176,18 +176,26 @@ export function evidenceCoverage<T>(rows: readonly T[], checked: (row: T) => boo
   return { total, covered, status } as const;
 }
 
-/** All times are epoch milliseconds. Repeated failures respect the same
- * minimum interval as completed attempts. A newly opened window can advance
+/** All times are epoch milliseconds. Retry transient failures only on the supplied
+ * attempts. Cooldowns and holds always apply. A newly opened window can advance
  * a refresh, but only once and never through a hold. */
 export function refreshWindow(input: {
   now: number; lastAttempt: number | null; interval: number;
   hold?: boolean; opening?: number | null; cooldown?: number;
+  /** Count only consecutive transient failures for this exact source, starting at one. */
+  retry?: { failures: number; delays: readonly number[] };
 }) {
   const { now, lastAttempt, interval, hold, opening, cooldown = 0 } = input;
   if (![now, lastAttempt ?? now, interval, opening ?? now, cooldown].every(Number.isFinite)
       || interval <= 0 || cooldown < 0) throw new RangeError('Invalid refresh timing');
+  const { retry } = input;
+  if (retry && (!Number.isSafeInteger(retry.failures) || retry.failures < 0 ||
+      retry.delays.some(delay => !Number.isFinite(delay) || delay <= 0))) {
+    throw new RangeError('Invalid retry timing');
+  }
   if (hold) return { due: false, next: null };
-  const normal = lastAttempt === null ? now : lastAttempt + interval;
+  const delay = retry && retry.failures > 0 ? retry.delays[retry.failures - 1] : undefined;
+  const normal = lastAttempt === null ? now : lastAttempt + Math.min(interval, delay ?? interval);
   const event = opening != null && (lastAttempt === null || lastAttempt < opening)
     ? opening : Infinity;
   const next = Math.max(Math.min(event, normal), lastAttempt === null ? now : lastAttempt + cooldown);
