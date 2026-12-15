@@ -132,3 +132,9 @@ test('corroboration requires independent captures, agreement, scope and recency'
     assert.equal(check([a,{...b,...change}]),null);
   assert.equal(check([a,b,{...a,value:'other'}]),null);
 });
+test('excludes transaction paths and repeated calendar aliases before applying the limit',()=>{
+  const hrefs=['/camps/','/schedule#today','/calendar','/calendar/','/class/cart','/checkout/','/gift_cards',
+    '/gift%20certificates','/schedules/gift-card/1','/payment','/cartography'];
+  assert.deepEqual(discoveryLinks('https://p.example/camps',hrefs.map(href=>({href,rank:1})),
+    {limit:3,visited:['https://p.example/schedule/']}),['https://p.example/calendar','https://p.example/cartography']);
+});

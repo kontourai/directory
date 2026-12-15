@@ -302,20 +302,34 @@ export function announcedRefresh(input: Parameters<typeof refreshWindow>[0] & { 
   return { next, due: now >= next, announced: true };
 }
 
+/** Exclude checkout and gift-card destinations even when a booking service
+ * nests them under a public calendar. This is a relevance filter. Each
+ * integration must still enforce its own origin, path and transport policy. */
+export function transactionPath(path: string) {
+  try {
+    return /(?:^|[^a-z0-9])(?:gift[ _-]?(?:cards?|certificates?)|checkout|cart|payments?|purchases?|donat(?:e|ions?))(?:[^a-z0-9]|$)/i.test(decodeURIComponent(path));
+  } catch { return true; }
+}
+
 /** Keep discovery bounded and deterministic. Only the host can decide which
  * external origins and paths are safe to request. Revalidate at fetch time. */
 export function discoveryLinks(base: string, candidates: Iterable<{ href: string; rank: number }>,
   options: { limit: number; externalHosts?: readonly string[]; visited?: Iterable<string> }) {
   if (!Number.isSafeInteger(options.limit) || options.limit < 0) throw new RangeError('Invalid link limit');
-  const visited = new Set(options.visited);
-  const links = new Map<string, number>();
+  // Treat a trailing slash and fragment as aliases for discovery only.
+  const key = (url:string) => url.split('#')[0].replace(/\/$/, '');
+  const visited = new Set([base, ...(options.visited ?? [])].map(key));
+  const links = new Map<string, {url:string;rank:number}>();
   for (const { href, rank } of candidates) {
     if (!Number.isFinite(rank) || rank <= 0) continue;
     const url = reviewLink(base, href, options.externalHosts);
-    if (!url || visited.has(url) || new URL(url).protocol !== 'https:') continue;
-    links.set(url, Math.max(rank, links.get(url) ?? 0));
+    if (!url || visited.has(key(url))) continue;
+    const target = new URL(url);
+    if (target.protocol !== 'https:' || transactionPath(target.pathname)) continue;
+    const previous = links.get(key(url));
+    if (!previous || rank > previous.rank) links.set(key(url), {url,rank});
   }
-  return [...links].sort((a,b) => b[1]-a[1]).slice(0, options.limit).map(([url])=>url);
+  return [...links.values()].sort((a,b) => b.rank-a.rank).slice(0, options.limit).map(item=>item.url);
 }
 
 export interface DirectoryObservation {
