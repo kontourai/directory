@@ -99,3 +99,36 @@ test('fit explanations separate unknown and mismatched criteria',()=>{
   assert.equal(explainFit({}).fits,false);
   assert.equal(explainFit({slot:true}).fits,true);
 });
+
+import { announcedRefresh, canObserveFields, corroborate, discoveryLinks } from '@kontourai/directory';
+
+test('field holds protect identity and overlapping or unknown work', () => {
+  const ok = r => canObserveFields(['dates'], r, ['venue']);
+  assert.ok(ok([['summary'],['price']]));
+  for (const r of [[[]],[['']], [['summary'],['venue']], [['dates']]]) assert.equal(ok(r),false);
+});
+test('a dated announcement postpones or advances one check, respecting holds and cooldown', () => {
+  const a = { now: 100, lastAttempt: 10, interval: 30, revisit: 110 };
+  assert.deepEqual(announcedRefresh(a), { next:110,due:false,announced:true });
+  assert.equal(announcedRefresh({...a,now:110}).due,true);
+  assert.equal(announcedRefresh({...a,now:110,hold:true}).next,null);
+  assert.equal(announcedRefresh({...a,lastAttempt:111}).next,141);
+  assert.equal(announcedRefresh({...a,lastAttempt:90,cooldown:30}).next,120);
+  assert.equal(announcedRefresh({...a,interval:500,revisit:90}).due,true);
+  assert.throws(()=>announcedRefresh({...a,revisit:NaN}));
+});
+test('discovery ranks distinct public links and honors the visited set', () => {
+  const links=['/old','/dates#one','/guide','https://evil.example/calendar','/dates','/a?key=s','https://book.example/list'];
+  assert.deepEqual(discoveryLinks('https://p.example/',links.map((href,i)=>({href,rank:i+1})),
+    {limit:2,externalHosts:['book.example'],visited:['https://p.example/old']}),
+    ['https://book.example/list','https://p.example/dates']);
+});
+test('corroboration requires independent captures, agreement, scope and recency', () => {
+  const a={subject:'s',authority:'a',value:'same',capture:'1',observed:95};
+  const b={...a,authority:'b',capture:'2'};
+  const check=rows=>corroborate('s',rows,{authorities:['a','b'],now:100,maxAge:10});
+  assert.equal(check([a,b]),'same');
+  for(const change of [{value:'different'},{subject:'other'},{capture:'1'},{observed:89},{observed:101},{authority:'a'}])
+    assert.equal(check([a,{...b,...change}]),null);
+  assert.equal(check([a,b,{...a,value:'other'}]),null);
+});

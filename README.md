@@ -83,3 +83,15 @@ count. Decide whether a partial slot counts as covered in the host.
 `explainFit(criteria)` separates matched, mismatched and missing preferences.
 Use null for missing evidence and undefined for preferences the user skipped.
 An empty set of criteria never produces a positive match.
+
+### Scheduled observations
+
+Use `canObserveFields` with canonical field names, pending reviews and identity
+fields before reading a single facet. Repeat the check under the write lock.
+`announcedRefresh` honors a one-time provider date and returns to the normal
+interval after the next attempt. `discoveryLinks` ranks public HTTPS links and
+excludes previously visited URLs. Validate paths, redirects, robots and egress
+in the caller. `corroborate` accepts an exact value only when all required
+authorities supply fresh, distinct captures for the same subject. Assign each
+authority from a trusted registry. Multiple URLs can share an authority.
+The host owns approval policy, evidence persistence and rollback.

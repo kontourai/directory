@@ -278,3 +278,74 @@ export function explainFit<K extends string>(criteria: Record<K, boolean|null|un
   }
   return { matched, missing, mismatched, fits:matched.length>0 && !missing.length && !mismatched.length };
 }
+
+/** Decide whether a targeted observation can coexist with editorial work.
+ * Callers supply canonical field names and identify fields affecting identity.
+ * Empty or malformed pending reviews are never assumed safe. */
+export function canObserveFields(fields: readonly string[], reviews: readonly (readonly string[])[],
+  identity: readonly string[] = []) {
+  if (!fields.length || [...fields, ...identity].some(k => !k.trim())) return false;
+  const protectedKeys = new Set([...fields, ...identity]);
+  return reviews.every(keys => keys.length > 0 &&
+    keys.every(k => !!k.trim() && !protectedKeys.has(k)));
+}
+
+/** A provider announcement replaces the ordinary check time once. Holds win.
+ * An attempt at or after the announcement consumes it. */
+export function announcedRefresh(input: Parameters<typeof refreshWindow>[0] & { revisit?: number | null }) {
+  const regular = refreshWindow(input);
+  const { now, revisit, hold, lastAttempt, cooldown = 0 } = input;
+  if (revisit == null) return { ...regular, announced: false };
+  if (!Number.isFinite(revisit)) throw new RangeError('Invalid announcement');
+  if (hold || (lastAttempt != null && lastAttempt >= revisit)) return { ...regular, announced: false };
+  const next = Math.max(revisit, lastAttempt == null ? revisit : lastAttempt + cooldown);
+  return { next, due: now >= next, announced: true };
+}
+
+/** Keep discovery bounded and deterministic. Only the host can decide which
+ * external origins and paths are safe to request. Revalidate at fetch time. */
+export function discoveryLinks(base: string, candidates: Iterable<{ href: string; rank: number }>,
+  options: { limit: number; externalHosts?: readonly string[]; visited?: Iterable<string> }) {
+  if (!Number.isSafeInteger(options.limit) || options.limit < 0) throw new RangeError('Invalid link limit');
+  const visited = new Set(options.visited);
+  const links = new Map<string, number>();
+  for (const { href, rank } of candidates) {
+    if (!Number.isFinite(rank) || rank <= 0) continue;
+    const url = reviewLink(base, href, options.externalHosts);
+    if (!url || visited.has(url) || new URL(url).protocol !== 'https:') continue;
+    links.set(url, Math.max(rank, links.get(url) ?? 0));
+  }
+  return [...links].sort((a,b) => b[1]-a[1]).slice(0, options.limit).map(([url])=>url);
+}
+
+export interface DirectoryObservation {
+  /** Independently assigned by the caller, never inferred from a URL alone. */
+  authority: string;
+  subject: string;
+  value: string;
+  capture: string;
+  observed: number;
+}
+
+/** Require fresh, different captures from every trusted authority. Any
+ * conflicting observation of the subject vetoes the decision. */
+export function corroborate(subject: string, rows: readonly DirectoryObservation[],
+  options: { authorities: readonly string[]; now: number; maxAge: number }) {
+  const required = new Set(options.authorities);
+  if (required.size < 2 || !subject.trim() || !Number.isFinite(options.now) ||
+      !Number.isFinite(options.maxAge) || options.maxAge <= 0) return null;
+  const captures = new Map<string,string>();
+  const matched = new Set<string>();
+  const value = rows[0]?.value;
+  if (!value?.trim()) return null;
+  for (const row of rows) {
+    if (!row.authority.trim() || !required.has(row.authority) || row.subject !== subject ||
+        row.value !== value || !row.capture.trim() || !Number.isFinite(row.observed) ||
+        row.observed > options.now || options.now - row.observed > options.maxAge) return null;
+    const owner = captures.get(row.capture);
+    if (owner && owner !== row.authority) return null;
+    captures.set(row.capture,row.authority);
+    matched.add(row.authority);
+  }
+  return matched.size === required.size ? value : null;
+}
