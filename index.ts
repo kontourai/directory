@@ -424,3 +424,37 @@ export function compareOccurrences(expected: readonly DirectoryOccurrence[], obs
   return { exact: complete && counts.matched > 0 && !counts.invalid && !counts.duplicates &&
     !counts.missing && !counts.added && !counts.changed, complete, ...counts };
 }
+
+/** Join the calendar's named days to the booking feed before selecting a
+ * program. A day with no offered slots still needs an explicit feed row.
+ * Callers must isolate a single location and normalize local times first.
+ */
+export function calendarOccurrences(
+  calendar: readonly { date: string; program: string; closed: boolean }[],
+  availability: readonly { date: string; slots: readonly { key: string; from: string; to: string }[] }[],
+): (DirectoryOccurrence & { program: string })[] | undefined {
+  const open = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const day of calendar) {
+    if (!calendarDate(day.date) || seen.has(day.date) || typeof day.closed !== 'boolean' ||
+        typeof day.program !== 'string' || !day.program.trim()) return;
+    seen.add(day.date);
+    if (!day.closed) open.set(day.date, day.program);
+  }
+  const result: (DirectoryOccurrence & { program: string })[] = [];
+  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  for (const { date, slots } of availability) {
+    const program = open.get(date);
+    if (!program || !Array.isArray(slots)) return;
+    open.delete(date);
+    const offered = new Set<string>();
+    for (const slot of slots) {
+      if (!slot || typeof slot.key !== 'string' || !slot.key.trim() || offered.has(slot.key) ||
+          typeof slot.from !== 'string' || typeof slot.to !== 'string' ||
+          !clock.test(slot.from) || !clock.test(slot.to) || slot.from >= slot.to) return;
+      offered.add(slot.key);
+      result.push({ program, key: slot.key, start: date, end: date, from: slot.from, to: slot.to });
+    }
+  }
+  if (!open.size && seen.size) return result;
+}

@@ -180,3 +180,21 @@ test('reconciles simultaneous options without relying on the order of the schedu
     exact:false,complete:true,matched:1,changed:0,missing:1,added:1,invalid:0,duplicates:0
   });
 });
+
+import { calendarOccurrences } from '@kontourai/directory';
+test('joins a complete calendar before selecting a program or time slot', () => {
+  const day = { date:'2027-01-04', program:'Winter', closed:false };
+  const holiday = { ...day, date:'2027-01-01', closed:true };
+  const am = {key:'Morning',from:'09:00',to:'12:00'};
+  const pm = {key:'Afternoon',from:'13:00',to:'16:00'};
+  const feed = {date:day.date,slots:[am,pm]};
+  const join = (rows, days=[day,holiday]) => calendarOccurrences(days,rows);
+  assert.deepEqual(join([feed]), [am,pm].map(slot=>({...slot,program:'Winter',start:day.date,end:day.date})));
+  assert.deepEqual(join([{...feed,slots:[]}]),[]);
+  for (const rows of [[],[feed,feed],[feed,{...feed,date:holiday.date}],[{...feed,slots:[am,am]}]])
+    assert.equal(join(rows),undefined);
+  for (const other of [day,{...day,program:'Other'},{...day,date:'2027-02-30'},{...day,date:'2027-04-30'}])
+    assert.equal(join([feed],[day,other]),undefined);
+  for (const change of [{key:' '},{to:'09:00'},{from:'13:00'},{to:'24:00'},{to:'9:60'}])
+    assert.equal(join([{...feed,slots:[{...am,...change}]}]),undefined);
+});

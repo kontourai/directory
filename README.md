@@ -116,3 +116,10 @@ The result separates missing and added options from changes to end dates
 or hours. A duplicate key on the same start date, an invalid row, an empty
 schedule or a partial read prevents an exact match. The host decides how to
 handle changes and whether to record limited freshness.
+
+When a provider separates a named calendar from booking availability, call
+`calendarOccurrences(calendar, availability)` for one site before filtering by
+program. Supply explicit closed days and one row per open date with unique
+slot keys and same-day local HH:mm times. An empty slots array explicitly
+offers no slots. A missing day, extra day, duplicate, closed-day offering or
+invalid time returns undefined. Preserve that failure when comparing a subset.
