@@ -232,3 +232,21 @@ test('reviewed moves only monitor a named subject on a specific, unexpired redir
   const direct = {...rule,page:rule.landing};
   assert.equal(match({},[direct]),rule.landing);
 });
+
+import { matchReviewedFacts } from '@kontourai/directory';
+test('only an intact, unchanged document can confirm the complete saved fact set', () => {
+  const rule = {subject:'studio/print',page:'https://arts.example/print',expires:800,
+    digest:'a'.repeat(64),rows:[['beginner',7,10],['advanced',10,14]]};
+  const matches = (change={}, rules=[rule]) =>
+    matchReviewedFacts(rules,{...rule,now:700,complete:true,...change});
+  assert.equal(matches({rows:[...rule.rows].reverse()}),true);
+  for (const change of [{subject:'studio/clay'},{page:'https://arts.example/other'},
+      {now:800},{now:NaN},{complete:false},{digest:'b'.repeat(64)},{rows:[]},{rows:[rule.rows[0]]},
+      {rows:[rule.rows[0],rule.rows[0]]},{rows:[rule.rows[0],['advanced','10',14]]}])
+    assert.equal(matches(change),false);
+  for (const change of [{page:'http://arts.example/'},{page:'https://arts.example/cart'},
+      {digest:'short'},{rows:[[]]},{rows:[[' ']]},{rows:[[null]]},{rows:[[NaN]]},{rows:[[],[]]},
+      {rows:[['x'],['x']]}]) assert.equal(matches(change,[{...rule,...change}]),false);
+  assert.equal(matches({},[rule,rule]),false);
+  assert.equal(matches({},[{...rule,expires:1},rule]),true);
+});

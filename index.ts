@@ -506,3 +506,46 @@ export function reviewedDestination(
   if (host(from) === host(landing) || host(page) !== host(landing)) return null;
   return page;
 }
+
+export type FactRow = readonly (string | number | boolean)[];
+export interface ReviewedFacts {
+  subject: string;
+  page: string;
+  digest: string;
+  expires: number;
+  rows: readonly FactRow[];
+}
+
+/** A limited field comparison against a reviewed document. The caller
+ * canonicalizes the visible content, verifies the capture and selects the
+ * columns. Never infer a fact from the absence of a row. */
+export function matchReviewedFacts(
+  rules: readonly ReviewedFacts[],
+  input: Omit<ReviewedFacts, 'expires'> & { now: number; complete: boolean },
+): boolean {
+  const { subject, page, now, digest } = input;
+  if (input.complete !== true || !subject.trim() || !Number.isFinite(now) ||
+      !/^[a-f0-9]{64}$/.test(digest)) return false;
+  const url = URL.parse(page);
+  if (!url || url.protocol !== 'https:' || url.href !== page || url.username || url.password ||
+      url.port || /[?#]/.test(page) || transactionPath(url.pathname)) return false;
+  const matches = rules.filter(r => r.subject === subject && r.page === page &&
+    Number.isFinite(r.expires) && now < r.expires);
+  if (matches.length !== 1 || matches[0].digest !== digest) return false;
+  const expected = matches[0].rows;
+  if (!expected.length || input.rows.length !== expected.length) return false;
+  function keys(rows: readonly FactRow[]) {
+    const keys = new Set<string>();
+    for (const row of rows) {
+      if (!Array.isArray(row) || !row.length) return;
+      for (const value of row) {
+        if (typeof value === 'string' ? !value.trim() :
+            typeof value !== 'boolean' && !Number.isFinite(value)) return;
+      }
+      keys.add(JSON.stringify(row));
+    }
+    if (keys.size === rows.length) return keys;
+  }
+  const a = keys(expected), b = keys(input.rows);
+  return !!a && !!b && [...a].every(key => b.has(key));
+}

@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.12.0/kontourai-directory-0.12.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.13.0/kontourai-directory-0.13.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -138,3 +138,13 @@ observed landing must match exactly one unexpired rule. Each rule names its
 own destination. A match only identifies a candidate for monitoring. Apply
 robots, network, route and content checks separately. Keep publication and
 any replacement of the original listing under editorial control.
+
+Use `matchReviewedFacts` when an operator has checked a set of facts on a
+specific page. Supply a stable subject key, the exact HTTPS page, a SHA-256
+digest of the reviewed document and an expiration in epoch milliseconds.
+Compare fresh, complete captures using the same canonicalization. Project
+the saved values into typed tuples in the same column order. Row order is
+irrelevant. Duplicates, missing rows, ambiguous rules and changed documents
+require another review. A match covers only the selected fields. Network
+permissions, capture integrity, publication and verification remain with
+the caller.
