@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.5.0/kontourai-directory-0.5.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.9.0/kontourai-directory-0.9.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -102,3 +102,17 @@ same source. Reset on success or a source change. The first failure can retry
 after 15 minutes, the second after a day. Later failures use the regular
 interval. A retry never delays a normal check, bypasses a hold or cooldown,
 or preempts a scheduled release. Handle permanent failures separately.
+
+### Comparing schedules
+
+Use `compareOccurrences(saved, published, { complete })` after isolating one
+program, location and season. Set `complete` only when the entire schedule was
+read. The same key may repeat on different days. Include the time slot or
+track in the key for distinct sessions starting on the same date. Dates use
+YYYY-MM-DD. Normalize local time labels before comparing and use null for
+unavailable times. Two nulls agree but do not establish hours.
+
+The result separates missing and added options from changes to end dates
+or hours. A duplicate key on the same start date, an invalid row, an empty
+schedule or a partial read prevents an exact match. The host decides how to
+handle changes and whether to record limited freshness.

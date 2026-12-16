@@ -152,3 +152,31 @@ test('retries only the requested failures within the normal window and respects 
   for (const n of [-1,0.5,NaN]) assert.throws(()=>refreshWindow(attempt(n)));
   for (const n of [-1,0,Infinity,NaN]) assert.throws(()=>refreshWindow(attempt(1,[n])));
 });
+
+import { compareOccurrences } from '@kontourai/directory';
+test('reconciles simultaneous options without relying on the order of the schedule', () => {
+  const a = {key:'room 1',start:'2028-02-29',end:'2028-03-02',from:'10',to:'12'};
+  const b = {...a,key:'room 2',from:null,to:null};
+  const compare = (rows, complete=true) => compareOccurrences([a,b],rows,{complete});
+  assert.equal(compare([b,a]).exact,true);
+  assert.equal(compare([a,b],false).exact,false);
+  assert.equal(compareOccurrences([],[],{complete:true}).exact,false);
+  assert.equal(compare([a,b,a]).duplicates,1);
+  assert.equal(compareOccurrences([a,a],[a,a],{complete:true}).exact,false);
+  assert.equal(compare([a]).missing,1);
+  assert.equal(compare([a,b,{...a,key:'room 3'}]).added,1);
+  for (const patch of [{end:'2028-03-03'},{from:'11'},{to:null}]) {
+    assert.equal(compare([{...a,...patch},b]).changed,1);
+    assert.equal(compare([{...a,...patch},b]).exact,false);
+  }
+  for (const patch of [{key:' '},{from:''},{to:undefined},{start:'2028-02-30'},
+                        {start:'2027-02-29'},{end:'2028-02-15'},{start:'02/29/28'}]) {
+    const result = compare([a,b,{...a,...patch}]);
+    assert.equal(result.exact,false);
+    assert.equal(result.invalid,1);
+    assert.ok(!JSON.stringify(result).includes('room'));
+  }
+  assert.deepEqual(compare([a,{...b,key:'another room'}]),{
+    exact:false,complete:true,matched:1,changed:0,missing:1,added:1,invalid:0,duplicates:0
+  });
+});

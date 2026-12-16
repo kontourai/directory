@@ -371,3 +371,56 @@ export function corroborate(subject: string, rows: readonly DirectoryObservation
   }
   return matched.size === required.size ? value : null;
 }
+
+/** A dated occurrence in one already isolated program, venue and season.
+ * Use a stable session key where multiple offerings can share a start day.
+ * Times are caller-normalized local labels. Null explicitly means unavailable.
+ */
+export interface DirectoryOccurrence {
+  key: string;
+  start: string;
+  end: string;
+  from: string | null;
+  to: string | null;
+}
+
+function calendarDate(value: string) {
+  return typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+}
+
+/** Compare both directions, including multiplicity. Never return a positive
+ * match for missing evidence, duplicate identities, or an incomplete read.
+ * No source text, identifiers or family data in the result.
+ */
+export function compareOccurrences(expected: readonly DirectoryOccurrence[], observed: readonly DirectoryOccurrence[],
+  options: { complete: boolean }) {
+  const counts = { matched: 0, changed: 0, missing: 0, added: 0, invalid: 0, duplicates: 0 };
+  function index(rows: readonly DirectoryOccurrence[]) {
+    const map = new Map<string, DirectoryOccurrence>();
+    for (const row of rows) {
+      if (!row || typeof row.key !== 'string' || !row.key.trim() ||
+          !calendarDate(row.start) || !calendarDate(row.end) || row.start > row.end ||
+          [row.from, row.to].some(t => t !== null && (typeof t !== 'string' || !t.trim()))) {
+        counts.invalid++;
+        continue;
+      }
+      const id = JSON.stringify([row.key, row.start]);
+      if (map.has(id)) counts.duplicates++;
+      else map.set(id, row);
+    }
+    return map;
+  }
+  const stored = index(expected);
+  const found = index(observed);
+  for (const [id, row] of stored) {
+    const other = found.get(id);
+    if (!other) counts.missing++;
+    else if (other.end !== row.end || other.from !== row.from || other.to !== row.to) counts.changed++;
+    else counts.matched++;
+  }
+  counts.added = found.size - counts.changed - counts.matched;
+  const complete = options.complete === true;
+  return { exact: complete && counts.matched > 0 && !counts.invalid && !counts.duplicates &&
+    !counts.missing && !counts.added && !counts.changed, complete, ...counts };
+}
