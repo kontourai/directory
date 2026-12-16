@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.11.0/kontourai-directory-0.11.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.12.0/kontourai-directory-0.12.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -130,3 +130,11 @@ citations in provider order. An empty array means exact agreement. An empty
 baseline, incomplete read, duplicates, invalid rows, removals or changes
 return undefined. Validate the program scope, rates and evidence separately
 before adopting any additions.
+
+Use `reviewedDestination(moves, { subject, from, landing, now })` to look up
+an independently checked program page after observing a site move. Supply
+canonical HTTPS URLs and epoch milliseconds. The subject, original page and
+observed landing must match exactly one unexpired rule. Each rule names its
+own destination. A match only identifies a candidate for monitoring. Apply
+robots, network, route and content checks separately. Keep publication and
+any replacement of the original listing under editorial control.

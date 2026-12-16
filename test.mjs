@@ -214,3 +214,21 @@ test('additions preserve published order and citations, only for complete supers
     assert.equal(read(rows),undefined);
   }
 });
+
+import { reviewedDestination } from '@kontourai/directory';
+test('reviewed moves only monitor a named subject on a specific, unexpired redirect', () => {
+  const rule = { subject:'north/studio', from:'https://old.example/classes',
+    landing:'https://www.new.example/', page:'https://new.example/studio/', expires:500 };
+  const match = (changes={},rules=[rule]) => reviewedDestination(rules,{...rule,now:499,...changes});
+  assert.equal(match(),rule.page);
+  for (const change of [{subject:'south/studio'}, {from:'https://old.example/'},
+    {landing:'https://www.new.example/second'}, {now:500}, {now:NaN}]) assert.equal(match(change),null);
+  assert.equal(match({},[rule,rule]),null);
+  assert.equal(match({},[]),null);
+  for (const page of ['http://new.example/', 'https://new.example.evil.test/', 'https://cdn.new.example/',
+      'https://new.example/payments', 'https://new.example/%63art/', 'https://new.example/?data',
+      'https://new.example/#news', 'https://name@new.example/', 'https://new.example:8888/', 'not a URL'])
+    assert.equal(match({},[{...rule,page}]),null);
+  const direct = {...rule,page:rule.landing};
+  assert.equal(match({},[direct]),rule.landing);
+});

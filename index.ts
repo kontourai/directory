@@ -473,3 +473,36 @@ export function occurrenceAdditions<T extends DirectoryOccurrence>(
   const known = new Set(saved.map(identity));
   return published.filter(row => !known.has(identity(row)));
 }
+
+/** A reviewed move can lead to a more specific page than the redirect
+ * landing page. Match all parts exactly. No rule means no new destination.
+ * The caller still owns network policy, identity checks and publication. */
+export interface ReviewedMove {
+  subject: string;
+  from: string;
+  landing: string;
+  page: string;
+  expires: number;
+}
+
+export function reviewedDestination(
+  moves: readonly ReviewedMove[],
+  input: { subject: string; from: string; landing: string; now: number },
+): string | null {
+  if (!input.subject.trim() || !Number.isFinite(input.now)) return null;
+  const matches = moves.filter(rule => rule.subject === input.subject && rule.from === input.from &&
+    rule.landing === input.landing && Number.isFinite(rule.expires) && input.now < rule.expires);
+  if (matches.length !== 1) return null;
+  const { from, landing, page } = matches[0];
+  for (const href of [from, landing, page]) {
+    const url = URL.parse(href);
+    if (!url || url.href !== href || url.protocol !== 'https:' || href.length > 1500 ||
+        url.port || url.username || url.password || /[?#]/.test(href) ||
+        transactionPath(url.pathname)) return null;
+  }
+  // Both hosts must be explicitly spelled out in the rule. Limit a change
+  // between landing and page to an exact host or its www alias.
+  const host = (href: string) => new URL(href).hostname.replace(/^www\./, '');
+  if (host(from) === host(landing) || host(page) !== host(landing)) return null;
+  return page;
+}
