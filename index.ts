@@ -458,3 +458,18 @@ export function calendarOccurrences(
   }
   if (!open.size && seen.size) return result;
 }
+
+/** Return the original new rows (including caller provenance) only when every
+ * stored occurrence is still present unchanged in the complete published set.
+ * An empty array denotes exact agreement. Undefined requires reconciliation.
+ */
+export function occurrenceAdditions<T extends DirectoryOccurrence>(
+  saved: readonly DirectoryOccurrence[], published: readonly T[], options: {complete: boolean},
+): T[] | undefined {
+  const result = compareOccurrences(saved, published, options);
+  if (!result.complete || !result.matched || result.invalid || result.duplicates ||
+      result.missing || result.changed) return;
+  const identity = (row: DirectoryOccurrence) => JSON.stringify([row.key, row.start]);
+  const known = new Set(saved.map(identity));
+  return published.filter(row => !known.has(identity(row)));
+}

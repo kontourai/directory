@@ -198,3 +198,19 @@ test('joins a complete calendar before selecting a program or time slot', () => 
   for (const change of [{key:' '},{to:'09:00'},{from:'13:00'},{to:'24:00'},{to:'9:60'}])
     assert.equal(join([{...feed,slots:[{...am,...change}]}]),undefined);
 });
+
+import { occurrenceAdditions } from '@kontourai/directory';
+test('additions preserve published order and citations, only for complete supersets', () => {
+  const existing = {key:'day',start:'2027-06-14',end:'2027-06-18',from:'09:00',to:'16:00'};
+  const extra = {...existing,key:'morning',to:'12:00',quote:'Morning'};
+  const later = {...extra,start:'2027-06-21',end:'2027-06-25'};
+  const read = (rows, complete=true) => occurrenceAdditions([existing],rows,{complete});
+  assert.deepEqual(read([later,existing,extra]),[later,extra]);
+  assert.deepEqual(read([existing]),[]);
+  assert.equal(read([existing,extra],false),undefined);
+  assert.equal(occurrenceAdditions([], [existing], {complete:true}),undefined);
+  for (const rows of [[extra], [existing,extra,extra], [existing,{...extra,start:'2027-02-29'}],
+    [extra,{...existing,to:'15:00'}], [extra,{...existing,end:'2027-06-17'}]]) {
+    assert.equal(read(rows),undefined);
+  }
+});

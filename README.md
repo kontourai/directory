@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.9.0/kontourai-directory-0.9.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.11.0/kontourai-directory-0.11.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -123,3 +123,10 @@ program. Supply explicit closed days and one row per open date with unique
 slot keys and same-day local HH:mm times. An empty slots array explicitly
 offers no slots. A missing day, extra day, duplicate, closed-day offering or
 invalid time returns undefined. Preserve that failure when comparing a subset.
+
+Use `occurrenceAdditions(saved, published, { complete })` to prepare an
+additive review. The result preserves the original new rows and their
+citations in provider order. An empty array means exact agreement. An empty
+baseline, incomplete read, duplicates, invalid rows, removals or changes
+return undefined. Validate the program scope, rates and evidence separately
+before adopting any additions.
