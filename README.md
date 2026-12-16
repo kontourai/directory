@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.13.0/kontourai-directory-0.13.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.14.0/kontourai-directory-0.14.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -148,3 +148,87 @@ irrelevant. Duplicates, missing rows, ambiguous rules and changed documents
 require another review. A match covers only the selected fields. Network
 permissions, capture integrity, publication and verification remain with
 the caller.
+
+### Evidence freshness and recovery
+
+These helpers return scheduling and review guidance. None of them reads a
+provider, publishes a value, verifies a listing or records an attestation.
+All times are epoch milliseconds unless noted. The host persists the inputs.
+
+Use `recoveryPreference(reads, { source, methods, now, maxAge, minSuccesses })`
+to choose which caller-defined read method to try first for one provider.
+Record every attempt as `{ source, method, at, outcome }` with outcome
+`complete`, `partial` or `failed`. `source` is a fingerprint of what was read,
+such as the canonical URL and platform. Only consecutive complete reads within
+`maxAge` (inclusive) count, and at least `minSuccesses` (default 2) are needed.
+A partial or failed read restarts that method's streak. Reads at the same
+instant count once per method, and a failure or partial read wins. A read of
+any other source discards all earlier evidence and every read at that instant,
+whatever the input order. Returning to an old source starts over and the
+status is `reset`.
+The longest streak wins and ties keep the caller's order. `order` always
+contains every configured method, so fallbacks still run. Unknown methods are
+skipped. Malformed and future reads are counted in `ignored` and never help.
+
+```js
+recoveryPreference(reads, { source: 'https://camp.example/summer|html', methods: ['feed', 'html', 'browser'],
+  now: Date.now(), maxAge: 90 * 86400000 })
+// { status: 'preferred', preferred: 'browser', order: ['browser', 'feed', 'html'], streaks, reset: false, ignored: 0 }
+```
+
+Use `releasePrediction(observations, { season, today })` to estimate when a
+provider will publish a future season. Each observation is `{ season, date,
+capture }`, where `date` is the local YYYY-MM-DD date the release was
+published or first seen, in the season's year or the year before. At least
+`minSeasons` (default 2) distinct past seasons within `lookback` (default 5)
+seasons are required. A capture cited for more than one season is not
+independent and is ignored, as are invalid dates and dates after `today`.
+Repeated captures of the same date corroborate. Different dates for one
+season, or projected dates more than `tolerance` days apart (default 21), are
+`conflicting`. Dates project to the target year by month and day; February 29
+becomes February 28. The window widens by `margin` days (default 7) on each
+side, both ends inclusive, and is clamped to `0000-01-01` through
+`9999-12-31`. `phase` is `before`, `within` or `after` relative to
+`today`. `after` means only that the window lapsed. It never means the season
+was or was not published. Any valid observation for the target season returns
+`observed` with no window. Store predictions apart from facts and confirm a
+release through the normal review path. To schedule an earlier check, convert
+`start` to the host's local midnight and pass it as the `opening` of
+`refreshWindow`. Holds and cooldowns still apply.
+
+```js
+releasePrediction([
+  { season: 2025, date: '2025-02-03', capture: 'snap-1' },
+  { season: 2026, date: '2026-02-10', capture: 'snap-2' },
+], { season: 2027, today: '2026-12-16' })
+// { status: 'predicted', start: '2027-01-27', end: '2027-02-17', phase: 'before', seasons: [2026, 2025], ignored: 0 }
+```
+
+Use `fieldRechecks(fields, { now, limit, reviews, identity })` to select the
+facts of one record whose evidence has expired. Each field is `{ field,
+checked, maxAge }`, where `checked` is the last complete confirmation of that
+field or null. A field is due when `now >= checked + maxAge`. Null, invalid and
+future times are `unknown` and always due first; then the oldest expiry wins.
+Due fields beyond `limit` are `deferred`. A due field that a pending review
+touches, or every due field when any review touches an identity field or is
+empty, is `held` (the same rule as `canObserveFields`). `next` is the earliest
+expiry among fresh fields, or null. Duplicate fields and invalid `maxAge`
+throw. After a partial read, advance `checked` only for fields that were
+completely confirmed. Check reviews again under the write lock.
+
+Use `proposalRetirement(proposal, { now, minAge, observed, complete })` to
+decide whether a pending proposal can be closed automatically. The proposal is
+`{ created, reviewing, fields }` with fields `{ field, proposed, current?,
+decided? }`. Values are canonical strings, finite numbers, booleans or null;
+omit `current` when unknown. A field is `applied` when a complete reading
+taken after the proposal (`created < observed <= now`) already holds the
+proposed value, and `superseded` when an editorial decision on that field
+came after the proposal. Otherwise it is `unknown` or `open`. Only a proposal
+whose every field is applied or superseded is eligible. Pass `reviewing: true`
+whenever a reviewer has claimed, opened, commented on or otherwise started it;
+anything other than `false` blocks retirement. Proposals younger than `minAge`
+are `recent`. Malformed data, including sparse or missing fields, returns only
+the `invalid` blocker. A provider
+page that no longer shows the proposed value is not proof of obsolescence;
+leave that to review. Retire by closing the proposal reversibly, never by
+applying, deleting or attesting anything, and recheck under the write lock.

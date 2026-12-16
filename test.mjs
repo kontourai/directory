@@ -250,3 +250,164 @@ test('only an intact, unchanged document can confirm the complete saved fact set
   assert.equal(matches({},[rule,rule]),false);
   assert.equal(matches({},[{...rule,expires:1},rule]),true);
 });
+
+import { recoveryPreference } from '@kontourai/directory';
+test('recovery prefers a method only after repeated complete reads of the current source', () => {
+  const opts = {source:'https://a.example/camps', methods:['feed','html','browser'], now:1000, maxAge:500};
+  const read = (method, at, outcome='complete', source=opts.source) => ({source,method,at,outcome});
+  const prefer = (reads, o={}) => recoveryPreference(reads,{...opts,...o});
+  const two = [read('browser',600), read('browser',700)];
+  assert.deepEqual(prefer(two), {status:'preferred', preferred:'browser', order:['browser','feed','html'],
+    streaks:{feed:0,html:0,browser:2}, reset:false, ignored:0});
+  assert.equal(prefer([read('browser',700)]).status,'insufficient');
+  assert.equal(prefer([read('browser',700)],{minSuccesses:1}).preferred,'browser');
+  // Partial or failed work, including a tie at the same moment, restarts the streak.
+  for (const outcome of ['partial','failed']) {
+    assert.equal(prefer([...two, read('browser',800,outcome)]).preferred,null);
+    assert.equal(prefer([read('browser',700,outcome), ...two]).preferred,null);
+  }
+  // Evidence older than maxAge does not count; the boundary is inclusive.
+  assert.equal(prefer([read('browser',499), read('browser',700)]).preferred,null);
+  assert.equal(prefer([read('browser',500), read('browser',700)]).preferred,'browser');
+  // A changed source discards earlier evidence, even after returning to the old source.
+  const moved = [...two, read('html',800,'failed','https://b.example/')];
+  assert.deepEqual(prefer(moved), {...prefer([]), status:'reset', reset:true});
+  assert.equal(prefer([...moved, read('browser',900)]).preferred,null);
+  assert.equal(prefer([...moved, read('feed',850), read('feed',900)]).preferred,'feed');
+  // Longest streak wins; ties keep the caller's order.
+  assert.equal(prefer([...two, read('html',650), read('html',750), read('html',760)]).preferred,'html');
+  assert.equal(prefer([...two, read('html',650), read('html',750)]).preferred,'html');
+  // Unknown methods, malformed and future reads never count.
+  const bad = [read('ftp',700), read('ftp',710), read('browser',NaN), read('browser',1001),
+    read('browser',700,'unknown'), read('browser',700,'complete',' '), null];
+  assert.deepEqual(prefer(bad).ignored,5);
+  assert.equal(prefer([read('browser',600), ...bad]).preferred,null);
+  for (const o of [{source:''},{methods:[]},{methods:['a','a']},{methods:[' ']},{now:NaN},{maxAge:0},{minSuccesses:0}])
+    assert.throws(()=>prefer([],o));
+});
+
+import { releasePrediction } from '@kontourai/directory';
+test('release predictions need independent, agreeing seasons and never become facts', () => {
+  const rows = [{season:2025,date:'2025-02-03',capture:'c1'},{season:2026,date:'2026-02-10',capture:'c2'}];
+  const predict = (r=rows, o={}) => releasePrediction(r,{season:2027,today:'2026-12-16',...o});
+  assert.deepEqual(predict(), {status:'predicted',start:'2027-01-27',end:'2027-02-17',phase:'before',
+    seasons:[2026,2025],ignored:0});
+  assert.equal(predict(rows,{today:'2027-01-27'}).phase,'within');
+  assert.equal(predict(rows,{today:'2027-02-17'}).phase,'within');
+  assert.equal(predict(rows,{today:'2027-02-18'}).phase,'after');
+  assert.equal(predict(rows,{margin:0}).start,'2027-02-03');
+  // One season, a shared capture, or a stale season is insufficient.
+  assert.equal(predict(rows.slice(1)).status,'insufficient');
+  assert.deepEqual(predict([rows[0],{...rows[1],capture:'c1'}]),{status:'insufficient',seasons:[],ignored:2});
+  assert.equal(predict(rows,{season:2028,lookback:2}).status,'insufficient');
+  assert.equal(predict(rows,{minSeasons:3}).status,'insufficient');
+  // Repeated sightings of the same date corroborate; different dates conflict.
+  assert.equal(predict([...rows,{...rows[0],capture:'c3'}]).status,'predicted');
+  assert.equal(predict([...rows,{...rows[0],date:'2025-03-01',capture:'c3'}]).status,'conflicting');
+  assert.equal(predict([rows[0],{...rows[1],date:'2026-04-01'}]).status,'conflicting');
+  assert.equal(predict(rows,{tolerance:6}).status,'conflicting');
+  assert.equal(predict(rows,{tolerance:7}).status,'predicted');
+  // A release in the preceding December is valid; leap days project to February 28.
+  const winter = [{season:2024,date:'2024-02-29',capture:'a'},{season:2026,date:'2025-12-31',capture:'b'}];
+  assert.equal(predict(winter,{tolerance:60,margin:0}).start,'2026-12-31');
+  assert.equal(predict(winter,{tolerance:60,margin:0}).end,'2027-02-28');
+  // An observation for the target season supersedes any prediction.
+  assert.deepEqual(predict([...rows,{season:2027,date:'2026-12-01',capture:'c4'}]),
+    {status:'observed',seasons:[2027],ignored:0});
+  // Invalid, future and out-of-season rows are ignored.
+  for (const bad of [{date:'2025-02-30'},{date:'2023-12-31'},{date:'2026-12-17',season:2026},{capture:' '},{season:2025.5}])
+    assert.equal(predict([...rows,{...rows[0],capture:'x',...bad}]).ignored,1);
+  for (const o of [{season:2027.5},{today:'2026-13-01'},{minSeasons:1},{lookback:1,minSeasons:2,season:NaN},{tolerance:-1},{margin:0.5}])
+    assert.throws(()=>predict(rows,o));
+});
+
+import { fieldRechecks } from '@kontourai/directory';
+test('field rechecks select expired evidence and hold fields under review', () => {
+  const now = 1000;
+  const fields = [{field:'ages',checked:900,maxAge:200},{field:'price',checked:300,maxAge:600},
+    {field:'dates',checked:null,maxAge:100},{field:'hours',checked:100,maxAge:500},{field:'name',checked:2000,maxAge:9}];
+  assert.deepEqual(fieldRechecks(fields,{now}),
+    {recheck:['dates','name','hours','price'],deferred:[],held:[],fresh:['ages'],unknown:['dates','name'],next:1100});
+  assert.equal(fieldRechecks(fields,{now:899+200}).fresh.length,1);
+  assert.deepEqual(fieldRechecks([fields[0]],{now:1100}).recheck,['ages']);
+  assert.deepEqual(fieldRechecks(fields,{now,limit:2}).deferred,['hours','price']);
+  assert.deepEqual(fieldRechecks(fields,{now,reviews:[['price']]}).held,['price']);
+  assert.deepEqual(fieldRechecks(fields,{now,reviews:[[]]}).recheck,[]);
+  assert.deepEqual(fieldRechecks(fields,{now,reviews:[['name']],identity:['name']}).held,['price','dates','hours','name']);
+  assert.deepEqual(fieldRechecks([fields[0]],{now}),{recheck:[],deferred:[],held:[],fresh:['ages'],unknown:[],next:1100});
+  for (const bad of [[fields[0],fields[0]],[{...fields[0],field:' '}],[{...fields[0],maxAge:0}],[{...fields[0],maxAge:NaN}]])
+    assert.throws(()=>fieldRechecks(bad,{now}));
+  for (const o of [{now:NaN},{now,limit:-1},{now,limit:1.5}]) assert.throws(()=>fieldRechecks(fields,o));
+});
+
+import { proposalRetirement } from '@kontourai/directory';
+test('only demonstrably obsolete, untouched proposals become eligible for retirement', () => {
+  const proposal = {created:100,reviewing:false,fields:[{field:'price',proposed:250,current:250},
+    {field:'ages',proposed:'5-9',current:'6-10',decided:150}]};
+  const opts = {now:1000,minAge:500,observed:900,complete:true};
+  const retire = (p={},o={}) => proposalRetirement({...proposal,...p},{...opts,...o});
+  assert.deepEqual(retire(),{eligible:true,blockers:[],applied:['price'],superseded:['ages'],unknown:[],open:[]});
+  assert.deepEqual(retire({reviewing:true}).blockers,['reviewing']);
+  assert.equal(retire({reviewing:undefined}).eligible,false);
+  assert.deepEqual(retire({},{minAge:901}).blockers,['recent']);
+  assert.equal(retire({},{minAge:900}).eligible,true);
+  // Partial, stale or missing readings make applied fields unknown.
+  for (const o of [{complete:false},{observed:100},{observed:1001},{observed:null}])
+    assert.deepEqual(retire({},o).unknown,['price']);
+  const field = (f) => retire({fields:[{field:'price',proposed:250,...f}]});
+  assert.deepEqual(field({current:300}).open,['price']);
+  assert.deepEqual(field({}).unknown,['price']);
+  assert.deepEqual(field({current:'250'}).open,['price']);
+  assert.equal(field({current:null,proposed:null}).eligible,true);
+  assert.deepEqual(field({current:300,decided:100}).open,['price']);
+  assert.equal(field({current:300,decided:101}).eligible,true);
+  for (const p of [{fields:[]},{created:1001},{created:NaN},{fields:[...proposal.fields,proposal.fields[0]]},
+      {fields:[{field:'price',proposed:NaN}]},{fields:[{field:' ',proposed:1}]},{fields:[{field:'x',proposed:{}}]},
+      {fields:[{field:'x',proposed:1,current:[1]}]},{fields:[{field:'x',proposed:1,decided:1001}]}])
+    assert.deepEqual(retire(p),{eligible:false,blockers:['invalid'],applied:[],superseded:[],unknown:[],open:[]});
+  for (const o of [{now:NaN},{minAge:-1},{minAge:NaN}]) assert.throws(()=>retire({},o));
+});
+
+test('evidence helpers fail closed on duplicates, simultaneous moves, sparse data and calendar bounds', () => {
+  const opts = {source:'s', methods:['feed','html'], now:1000, maxAge:500};
+  const read = (method, at, outcome='complete', source='s') => ({source,method,at,outcome});
+  const prefer = (reads, o={}) => recoveryPreference(reads,{...opts,...o});
+  // One success recorded twice is still one success.
+  const once = read('html',700);
+  assert.equal(prefer([once,once]).status,'insufficient');
+  assert.equal(prefer([once,{...once}]).streaks.html,1);
+  assert.equal(prefer([read('html',600),once,once]).preferred,'html');
+  // At one instant the worst outcome per method wins, in any order.
+  for (const outcome of ['partial','failed']) {
+    const tie = [read('html',600), once, read('html',700,outcome)];
+    assert.equal(prefer(tie).streaks.html,0);
+    assert.equal(prefer([...tie].reverse()).streaks.html,0);
+  }
+  // Another source at the same instant discards that whole instant, in any order.
+  const moved = [read('html',600), once, read('feed',700,'complete','t'), read('html',800)];
+  for (const reads of [moved, [...moved].reverse(), [moved[2],moved[0],moved[3],moved[1]]])
+    assert.deepEqual(prefer(reads), {status:'reset', preferred:null, order:['feed','html'],
+      streaks:{feed:0,html:1}, reset:true, ignored:0});
+  assert.throws(()=>prefer([],{methods:['feed',,]}),RangeError);
+
+  // Sparse or missing proposal data is invalid, never a crash.
+  const ro = {now:1000,minAge:0,observed:900,complete:true};
+  const invalid = {eligible:false,blockers:['invalid'],applied:[],superseded:[],unknown:[],open:[]};
+  const sparse = [{field:'a',proposed:1,current:1}]; sparse.length = 2;
+  for (const p of [{created:1,reviewing:false,fields:Array(1)},{created:1,reviewing:false,fields:sparse},
+      {created:1,reviewing:false,fields:{length:1,0:{field:'a',proposed:1}}},{created:'1',reviewing:false,fields:[{field:'a',proposed:1}]},
+      {reviewing:false},null,undefined])
+    assert.deepEqual(proposalRetirement(p,ro),invalid);
+  assert.throws(()=>fieldRechecks(Array(1),{now:1}),RangeError);
+
+  // Windows stay valid four-digit ISO dates; clamping never changes the phase.
+  const late = [{season:9997,date:'9997-12-30',capture:'a'},{season:9998,date:'9998-12-30',capture:'b'}];
+  assert.deepEqual(releasePrediction(late,{season:9999,today:'9998-12-31'}),
+    {status:'predicted',start:'9999-12-23',end:'9999-12-31',phase:'before',seasons:[9998,9997],ignored:0});
+  const wide = releasePrediction(late,{season:9999,today:'9998-12-31',margin:Number.MAX_SAFE_INTEGER});
+  assert.deepEqual([wide.start,wide.end,wide.phase],['0000-01-01','9999-12-31','within']);
+  const early = [{season:1001,date:'1000-01-02',capture:'a'},{season:1002,date:'1001-01-02',capture:'b'}];
+  const first = releasePrediction(early,{season:1003,today:'1001-02-01',margin:800000});
+  assert.equal(first.start,'0000-01-01');
+  assert.match(first.end,/^\d{4}-\d\d-\d\d$/);
+});

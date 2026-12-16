@@ -549,3 +549,228 @@ export function matchReviewedFacts(
   const a = keys(expected), b = keys(input.rows);
   return !!a && !!b && [...a].every(key => b.has(key));
 }
+
+/** One attempt to read a provider. `source` is a caller fingerprint of what
+ * was read, such as the canonical URL plus platform. `method` names a
+ * caller-defined read strategy, such as 'feed', 'html' or 'browser'. */
+export interface RecoveryRead {
+  source: string;
+  method: string;
+  at: number;
+  outcome: 'complete' | 'partial' | 'failed';
+}
+
+/** Order caller-supplied read methods by recent evidence for the current
+ * source. Only consecutive complete reads count. A partial or failed read
+ * restarts that method's streak. Any read of a different source discards all
+ * earlier evidence, even if the provider later returns to an older source.
+ * Reads at the same instant count once per method, and the worst outcome wins.
+ * An instant with any other source discards every read at that instant too.
+ * The result is a preference only: every method stays in the order. */
+export function recoveryPreference(reads: readonly RecoveryRead[], options: {
+  source: string; methods: readonly string[]; now: number; maxAge: number; minSuccesses?: number;
+}) {
+  const { source, now, maxAge, minSuccesses = 2 } = options;
+  const methods: unknown[] = Array.isArray(options.methods) ? Array.from(options.methods) : [];
+  if (typeof source !== 'string' || !source.trim() || !methods.length ||
+      new Set(methods).size !== methods.length || methods.some(m => typeof m !== 'string' || !m.trim()) ||
+      !Number.isFinite(now) || !Number.isFinite(maxAge) || maxAge <= 0 ||
+      !Number.isSafeInteger(minSuccesses) || minSuccesses < 1) throw new RangeError('Invalid recovery options');
+  const list = methods as string[];
+  const rank = { complete: 0, partial: 1, failed: 2 } as const;
+  const usable = reads.filter(r => !!r && typeof r.source === 'string' && !!r.source.trim() &&
+      typeof r.method === 'string' && Number.isFinite(r.at) && r.at <= now &&
+      typeof r.outcome === 'string' && Object.hasOwn(rank, r.outcome))
+    .sort((a, b) => a.at - b.at);
+  // Collapse each instant so input order and duplicates cannot change the result.
+  const instants: { at: number; moved: boolean; worst: Map<string, number> }[] = [];
+  for (const read of usable) {
+    let last = instants.at(-1);
+    if (!last || last.at !== read.at) instants.push(last = { at: read.at, moved: false, worst: new Map() });
+    if (read.source !== source) last.moved = true;
+    last.worst.set(read.method, Math.max(last.worst.get(read.method) ?? 0, rank[read.outcome]));
+  }
+  let start = 0;
+  instants.forEach((instant, i) => { if (instant.moved) start = i + 1; });
+  const streaks = new Map(list.map(method => [method, 0]));
+  for (const { at, worst } of instants.slice(start)) {
+    if (now - at > maxAge) continue;
+    for (const [method, outcome] of worst) {
+      const streak = streaks.get(method);
+      if (streak !== undefined) streaks.set(method, outcome === 0 ? streak + 1 : 0);
+    }
+  }
+  let preferred: string | null = null;
+  for (const method of list) {
+    const streak = streaks.get(method)!;
+    if (streak >= minSuccesses && (preferred === null || streak > streaks.get(preferred)!)) preferred = method;
+  }
+  const reset = start > 0;
+  return {
+    status: preferred ? 'preferred' as const : reset ? 'reset' as const : 'insufficient' as const,
+    preferred,
+    order: preferred ? [preferred, ...list.filter(m => m !== preferred)] : [...list],
+    streaks: Object.fromEntries(streaks) as Record<string, number>,
+    reset,
+    ignored: reads.length - usable.length,
+  };
+}
+
+/** A release observed for one past season, such as the date summer 2026
+ * registration was published. `capture` identifies the supporting evidence. */
+export interface ReleaseObservation {
+  season: number;
+  date: string;
+  capture: string;
+}
+
+export type ReleasePrediction =
+  | { status: 'predicted'; start: string; end: string; phase: 'before' | 'within' | 'after';
+      seasons: number[]; ignored: number }
+  | { status: 'observed' | 'insufficient' | 'conflicting'; seasons: number[]; ignored: number };
+
+const DAY = 86400000;
+/** Move a calendar date by whole years. February 29 becomes February 28. */
+function shiftYears(date: string, years: number) {
+  const [y, m, d] = date.split('-').map(Number);
+  const year = y + years;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return Date.UTC(year, m - 1, m === 2 && d === 29 && !leap ? 28 : d);
+}
+// Clamp to the four-digit years a calendar date can hold. `today` is always
+// inside this range, so clamping a window never changes its phase.
+const FIRST_DAY = Date.parse('0000-01-01'), LAST_DAY = Date.parse('9999-12-31');
+const isoDate = (time: number) =>
+  new Date(Math.min(Math.max(time, FIRST_DAY), LAST_DAY)).toISOString().slice(0, 10);
+
+/** Predict a publishing window for a future season from at least two
+ * independent past seasons. Dates are caller-local YYYY-MM-DD labels. A
+ * release may fall in its season's year or the year before. A capture cited
+ * for more than one season is not independent and is ignored. Different dates
+ * for one season, or seasons further apart than the tolerance, conflict.
+ * A prediction is scheduling guidance only, never a published fact. */
+export function releasePrediction(observations: readonly ReleaseObservation[], options: {
+  season: number; today: string; minSeasons?: number; lookback?: number; tolerance?: number; margin?: number;
+}): ReleasePrediction {
+  const { season, today, minSeasons = 2, lookback = 5, tolerance = 21, margin = 7 } = options;
+  const whole = (n: number, min: number) => Number.isSafeInteger(n) && n >= min;
+  if (!whole(season, 1001) || season > 9999 || !calendarDate(today) || !whole(minSeasons, 2) ||
+      !whole(lookback, minSeasons) || !whole(tolerance, 0) || !whole(margin, 0))
+    throw new RangeError('Invalid release options');
+  const valid = (o: ReleaseObservation) => !!o && Number.isSafeInteger(o.season) &&
+    typeof o.capture === 'string' && !!o.capture.trim() && calendarDate(o.date) && o.date <= today &&
+    [o.season - 1, o.season].includes(Number(o.date.slice(0, 4)));
+  const owners = new Map<string, Set<number>>();
+  for (const o of observations) if (valid(o)) owners.set(o.capture, (owners.get(o.capture) ?? new Set()).add(o.season));
+  const independent = observations.filter(o => valid(o) && owners.get(o.capture)!.size === 1);
+  const ignored = observations.length - independent.length;
+  const current = independent.filter(o => o.season === season);
+  if (current.length) return { status: 'observed', seasons: [season], ignored };
+  const dates = new Map<number, Set<string>>();
+  for (const o of independent) {
+    if (o.season < season && o.season >= season - lookback)
+      dates.set(o.season, (dates.get(o.season) ?? new Set()).add(o.date));
+  }
+  const seasons = [...dates.keys()].sort((a, b) => b - a);
+  if ([...dates.values()].some(set => set.size > 1)) return { status: 'conflicting', seasons, ignored };
+  if (seasons.length < minSeasons) return { status: 'insufficient', seasons, ignored };
+  const projected = seasons.map(s => shiftYears([...dates.get(s)!][0], season - s));
+  const first = Math.min(...projected), last = Math.max(...projected);
+  if ((last - first) / DAY > tolerance) return { status: 'conflicting', seasons, ignored };
+  const start = isoDate(first - margin * DAY), end = isoDate(last + margin * DAY);
+  const phase = today < start ? 'before' : today <= end ? 'within' : 'after';
+  return { status: 'predicted', start, end, phase, seasons, ignored };
+}
+
+/** When one field was last completely confirmed (epoch milliseconds or
+ * null if never) and how long that confirmation stays current. */
+export interface FieldEvidence {
+  field: string;
+  checked: number | null;
+  maxAge: number;
+}
+
+/** Select the fields whose evidence has expired, oldest first. Unknown or
+ * future check times are always due. A due field touched by a pending review,
+ * or any review touching an identity field, is held instead (see
+ * `canObserveFields`). `next` is the earliest expiry among fresh fields. */
+export function fieldRechecks(fields: readonly FieldEvidence[], options: {
+  now: number; limit?: number; reviews?: readonly (readonly string[])[]; identity?: readonly string[];
+}) {
+  const { now, limit = Infinity, reviews = [], identity = [] } = options;
+  if (!Number.isFinite(now) || !(limit === Infinity || (Number.isSafeInteger(limit) && limit >= 0)))
+    throw new RangeError('Invalid recheck options');
+  const seen = new Set<string>();
+  const due: { field: string; at: number }[] = [];
+  const fresh: string[] = [], held: string[] = [], unknown: string[] = [];
+  let next: number | null = null;
+  for (const evidence of Array.isArray(fields) ? Array.from(fields) : [null]) {
+    if (!evidence) throw new RangeError('Invalid field evidence');
+    const { field, checked, maxAge } = evidence;
+    if (typeof field !== 'string' || !field.trim() || seen.has(field) || !Number.isFinite(maxAge) || maxAge <= 0)
+      throw new RangeError('Invalid field evidence');
+    seen.add(field);
+    const known = typeof checked === 'number' && Number.isFinite(checked) && checked <= now;
+    if (!known) unknown.push(field);
+    const at = known ? checked + maxAge : -Infinity;
+    if (at > now) {
+      fresh.push(field);
+      next = next === null ? at : Math.min(next, at);
+    } else if (!canObserveFields([field], reviews, identity)) held.push(field);
+    else due.push({ field, at });
+  }
+  due.sort((a, b) => Number(a.at > b.at) - Number(a.at < b.at));
+  const order = due.map(d => d.field);
+  return { recheck: order.slice(0, limit), deferred: order.slice(limit), held, fresh, unknown, next };
+}
+
+/** A caller-canonicalized value. Null explicitly means none. */
+export type FactValue = string | number | boolean | null;
+
+/** One field of a pending proposal. Omit `current` when the current value is
+ * unknown. `decided` is the latest editorial decision on the field, if any. */
+export interface ProposedField {
+  field: string;
+  proposed: FactValue;
+  current?: FactValue;
+  decided?: number | null;
+}
+
+/** Decide whether a pending proposal is demonstrably obsolete. Every field
+ * must either already hold the proposed value in a complete reading taken
+ * after the proposal, or have an editorial decision made after it. A proposal
+ * under review, younger than `minAge`, or with malformed data is never
+ * eligible. Retirement closes the proposal only. It applies nothing. */
+export function proposalRetirement(
+  proposal: { created: number; reviewing: boolean; fields: readonly ProposedField[] },
+  options: { now: number; minAge: number; observed: number | null; complete: boolean },
+) {
+  const { now, minAge, observed, complete } = options;
+  if (!Number.isFinite(now) || !Number.isFinite(minAge) || minAge < 0)
+    throw new RangeError('Invalid retirement options');
+  const created = proposal?.created, raw = proposal?.fields;
+  // Copying fills holes in sparse arrays with undefined so they are checked.
+  const fields: (ProposedField | undefined)[] = Array.isArray(raw) ? Array.from(raw) : [];
+  const value = (v: unknown) => v === null || typeof v === 'boolean' || typeof v === 'string' ||
+    (typeof v === 'number' && Number.isFinite(v));
+  const invalid = typeof created !== 'number' || !Number.isFinite(created) || created > now || !fields.length ||
+    new Set(fields.map(f => f?.field)).size !== fields.length ||
+    fields.some(f => !f || typeof f.field !== 'string' || !f.field.trim() ||
+      !value(f.proposed) || (f.current !== undefined && !value(f.current)) ||
+      (f.decided != null && (!Number.isFinite(f.decided) || f.decided > now)));
+  const result = { eligible: false, blockers: [] as ('invalid' | 'reviewing' | 'recent')[],
+    applied: [] as string[], superseded: [] as string[], unknown: [] as string[], open: [] as string[] };
+  if (invalid) return { ...result, blockers: ['invalid' as const] };
+  if (proposal.reviewing !== false) result.blockers.push('reviewing');
+  if (now - created < minAge) result.blockers.push('recent');
+  const read = complete === true && typeof observed === 'number' && Number.isFinite(observed) &&
+    observed > created && observed <= now;
+  for (const f of fields as ProposedField[]) {
+    if (read && f.current !== undefined && f.current === f.proposed) result.applied.push(f.field);
+    else if (f.decided != null && f.decided > created) result.superseded.push(f.field);
+    else if (!read || f.current === undefined) result.unknown.push(f.field);
+    else result.open.push(f.field);
+  }
+  result.eligible = !result.blockers.length && !result.unknown.length && !result.open.length;
+  return result;
+}
