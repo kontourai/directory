@@ -411,3 +411,38 @@ test('evidence helpers fail closed on duplicates, simultaneous moves, sparse dat
   assert.equal(first.start,'0000-01-01');
   assert.match(first.end,/^\d{4}-\d\d-\d\d$/);
 });
+
+import { planSourceCheck } from '@kontourai/directory';
+const history = { now: 100, allowed: true, completed: 40, attempt: { at: 80, outcome: 'failed' },
+  requested: null, requestLifetime: 30, runTimeout: 20, interval: 100, cooldown: 10 };
+test('an unchanged camp page followed by a failed read retains its last complete time', () => {
+  const plan = planSourceCheck({ ...history, retry: { failures: 1, delays: [20] } });
+  assert.equal(plan.completed, 40);
+  assert.equal(plan.next, 100);
+  assert.equal(plan.due, true);
+  assert.equal(plan.status, 'failed');
+  assert.equal(plan.canRequest, true);
+  assert.equal(planSourceCheck({ ...history, attempt: { at: 80, outcome: 'partial' } }).completed, 40);
+});
+test('a publisher check respects holds, cooldown, timeouts, expiry and consumed requests', () => {
+  const queued = { ...history, requested: 81 };
+  assert.equal(planSourceCheck(queued).due, true);
+  assert.equal(planSourceCheck(queued).canRequest, false);
+  assert.equal(planSourceCheck({ ...queued, now: 89 }).due, false);
+  for (const allowed of [false, undefined, 1]) {
+    const plan = planSourceCheck({ ...queued, allowed });
+    assert.deepEqual([plan.status, plan.next, plan.canRequest, plan.due], ['held', null, false, false]);
+  }
+  assert.equal(planSourceCheck({ ...queued, now: 111 }).status, 'failed');
+  assert.equal(planSourceCheck({ ...queued, requested: 80 }).status, 'failed');
+  const active = { ...history, attempt: { at: 81, outcome: 'running' } };
+  assert.equal(planSourceCheck(active).canRequest, false);
+  assert.equal(planSourceCheck({ ...active, now: 101 }).status, 'stalled');
+  assert.equal(planSourceCheck({ ...active, now: 101 }).canRequest, true);
+});
+test('new sources and malformed timing', () => {
+  assert.equal(planSourceCheck({ ...history, attempt: null, completed: null }).due, true);
+  for (const overrides of [{requested: 101}, {completed: 81}, {runTimeout: 0}, {cooldown: NaN},
+    {attempt: {at: 50, outcome: 'complete'}}, {attempt: {at: 80, outcome: 'other'}}])
+    assert.throws(() => planSourceCheck({ ...history, ...overrides }), RangeError);
+});
