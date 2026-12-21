@@ -446,3 +446,17 @@ test('new sources and malformed timing', () => {
     {attempt: {at: 50, outcome: 'complete'}}, {attempt: {at: 80, outcome: 'other'}}])
     assert.throws(() => planSourceCheck({ ...history, ...overrides }), RangeError);
 });
+
+test('scheduled openings and manual checks advance the same window once', () => {
+  const scheduled = { ...history, opening: 95, requestLifetime: undefined, runTimeout: undefined };
+  assert.equal(planSourceCheck(scheduled).next, 95);
+  assert.equal(planSourceCheck({ ...scheduled, opening: 85 }).next, 90);
+  assert.equal(planSourceCheck({ ...scheduled, opening: 80 }).next, 180);
+  assert.equal(planSourceCheck({ ...scheduled, opening: 110 }).due, false);
+  assert.equal(planSourceCheck({ ...scheduled, allowed: false }).next, null);
+  assert.equal(planSourceCheck({ ...history, opening: 95, requested: 99 }).next, 95);
+  assert.equal(planSourceCheck({ ...history, opening: 75, requested: 99 }).next, 99);
+  assert.throws(() => planSourceCheck({ ...scheduled, requested: 90 }), RangeError);
+  assert.throws(() => planSourceCheck({ ...scheduled, attempt: { at: 90, outcome: 'running' } }), RangeError);
+  assert.throws(() => planSourceCheck({ ...scheduled, opening: NaN }), RangeError);
+});

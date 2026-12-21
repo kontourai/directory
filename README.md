@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.14.0/kontourai-directory-0.14.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.15.0/kontourai-directory-0.15.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -247,6 +247,11 @@ const plan = planSourceCheck({
   interval: 86400000, cooldown: 1800000, requestLifetime: 7200000, runTimeout: 5400000
 })
 ```
+
+Use `opening` for a scheduled event such as registration. The first unconsumed
+trigger wins, subject to cooldown. An opening does not create a manual request.
+Supply `requestLifetime` when a request exists and `runTimeout` for an active run.
+Hosts without those states can omit these durations.
 
 Only an explicit allow permits work. A fresh request after the latest attempt
 advances the next read subject to cooldown. An attempt consumes earlier

@@ -8,8 +8,12 @@ export interface SourceCheckInput {
   /** The newest complete observation, independent of later failed attempts. */
   completed: number | null;
   requested: number | null;
-  requestLifetime: number;
-  runTimeout: number;
+  /** Required for a queued request. */
+  requestLifetime?: number;
+  /** Required when the newest attempt is still running. */
+  runTimeout?: number;
+  /** A scheduled event can advance a read once, subject to the same cooldown. */
+  opening?: number | null;
   interval: number;
   cooldown: number;
   retry?: { failures: number; delays: readonly number[] };
@@ -18,10 +22,13 @@ export interface SourceCheckInput {
 /** Plan a single read. A request can advance timing, never override policy or an active job.
  * The host must still authorize, lock and recheck before starting work. */
 export function planSourceCheck(input: SourceCheckInput) {
-  const { now, attempt, completed, requested, requestLifetime, runTimeout, interval, cooldown, retry } = input;
+  const { now, attempt, completed, requested, requestLifetime, runTimeout, interval, cooldown, retry, opening } = input;
   const validTime = (at: number) => Number.isSafeInteger(at) && at >= 0 && at <= now;
-  if (!validTime(now) || ![interval, requestLifetime, runTimeout, cooldown].every(Number.isSafeInteger)
-      || requestLifetime <= 0 || runTimeout <= 0 || interval <= 0 || cooldown < 0
+  const duration = (ms: number | undefined) => ms !== undefined && Number.isSafeInteger(ms) && ms > 0;
+  if (!validTime(now) || !duration(interval) || !Number.isSafeInteger(cooldown) || cooldown < 0
+      || ((requested !== null || requestLifetime !== undefined) && !duration(requestLifetime))
+      || ((attempt?.outcome === 'running' || runTimeout !== undefined) && !duration(runTimeout))
+      || (opening != null && (!Number.isSafeInteger(opening) || opening < 0))
       || (attempt !== null && (!validTime(attempt.at) ||
           !['complete', 'running', 'failed', 'partial'].includes(attempt.outcome)))
       || (requested !== null && !validTime(requested))
@@ -30,13 +37,16 @@ export function planSourceCheck(input: SourceCheckInput) {
     throw new RangeError('Invalid source check history');
   const lastAttempt = attempt?.at ?? null;
   const pending = requested !== null && (lastAttempt === null || requested > lastAttempt)
-    && now - requested < requestLifetime;
+    && now - requested < requestLifetime!;
   const held = input.allowed !== true;
   const running = attempt?.outcome === 'running';
-  const stalled = running && now - attempt.at >= runTimeout;
+  const stalled = running && now - attempt.at >= runTimeout!;
+  // Filter consumed openings before taking the earlier trigger. Otherwise an
+  // old opening would mask a new request.
+  const event = opening != null && (lastAttempt === null || opening > lastAttempt) ? opening : null;
   const window = refreshWindow({ now, interval, cooldown, lastAttempt,
     retry: attempt?.outcome === 'failed' ? retry : undefined, hold: held,
-    opening: pending ? requested : null });
+    opening: pending ? Math.min(requested, event ?? requested) : event });
   const status = held ? 'held' : running && !stalled ? 'running' : pending ? 'queued'
     : stalled ? 'stalled' : attempt?.outcome === 'failed' ? 'failed'
     : attempt?.outcome === 'partial' ? 'partial' : attempt ? 'complete' : 'new';
