@@ -536,3 +536,40 @@ test('decisions bind an allowed outcome to the current scoped revision and authe
   assert.equal(sourceDecision(null,submitted,context),null);
   assert.equal(sourceDecision(current,submitted,{...context,actor:''}),null);
 });
+
+import { workQueue, sourceDelta, automationPolicy, outcomeRate } from '@kontourai/directory';
+
+test('only active work alerts and each alert links to its highest priority evidence', () => {
+  const rows = ['scheduled','open','started','resolved','open'].map((state,i) =>
+    ({state, secret:'private', urgent:i === 2, since:i || null, signals:{failure:1,change:i}}));
+  const result = workQueue(rows, r=>r);
+  assert.deepEqual(result.open,[rows[2],rows[1],rows[4]]);
+  assert.deepEqual(result.digest,{failure:3,change:7,overdue:0});
+  assert.equal(result.targets.change, rows[2]);
+  assert.equal(result.targets.overdue,undefined);
+  assert.throws(()=>workQueue(rows,()=>({state:'open',since:null,signals:{failure:-1}})));
+  assert.deepEqual(workQueue([],r=>r).open,[]);
+});
+
+test('missing evidence and holds cannot authorize reuse', () => {
+  const before = {page:'private',count:0};
+  const policy = {permitted:true, held:false, complete:true};
+  const delta = sourceDelta(['page','count'],before,{page:'changed',count:null});
+  assert.deepEqual(delta,{state:'uncertain',changed:['page'],unknown:['count']});
+  for (const after of [null,{}, {page:'private',count:NaN}, {page:'new',count:0}]) {
+    assert.equal(automationPolicy({...policy,delta:sourceDelta(['page','count'],before,after)}).reuse,false);
+  }
+  const same = sourceDelta(['page','count'],before,before);
+  assert.deepEqual(automationPolicy({...policy,delta:same}),{observe:true,reuse:true});
+  assert.equal(automationPolicy({...policy,complete:false,delta:same}).reuse,false);
+  for (const override of [{held:true},{permitted:false},{held:undefined}])
+    assert.deepEqual(automationPolicy({...policy,...override,delta:same}),{observe:false,reuse:false});
+  assert.throws(()=>sourceDelta([],before,before));
+});
+
+test('outcome rates distinguish no opportunity from no outcome', () => {
+  assert.equal(outcomeRate(1,0),null);
+  assert.equal(outcomeRate(0,4),0);
+  assert.equal(outcomeRate(4,3),133);
+  assert.throws(()=>outcomeRate(-1,4));
+});
