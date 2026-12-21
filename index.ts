@@ -774,3 +774,5 @@ export function proposalRetirement(
   result.eligible = !result.blockers.length && !result.unknown.length && !result.open.length;
   return result;
 }
+
+export { planSourceCheck, type SourceCheckInput } from './source-check.js';

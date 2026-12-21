@@ -232,3 +232,27 @@ the `invalid` blocker. A provider
 page that no longer shows the proposed value is not proof of obsolescence;
 leave that to review. Retire by closing the proposal reversibly, never by
 applying, deleting or attesting anything, and recheck under the write lock.
+
+### Source check planning
+
+Use `planSourceCheck` for a provider page or a structured feed. Supply epoch
+milliseconds for one source and configuration. Pass the latest attempt and
+the last complete observation separately. A successful unchanged read counts
+as complete. A partial extraction, failed import or queued job cannot advance
+that clock. This records freshness only. Verification is a separate decision.
+
+```js
+const plan = planSourceCheck({
+  now: Date.now(), allowed: true, attempt: null, completed: null, requested: null,
+  interval: 86400000, cooldown: 1800000, requestLifetime: 7200000, runTimeout: 5400000
+})
+```
+
+Only an explicit allow permits work. A fresh request after the latest attempt
+advances the next read subject to cooldown. An attempt consumes earlier
+requests. Use `canRequest` to offer a manual check and `due` to choose
+eligible jobs. A running job blocks both until its timeout. A stall permits
+recovery under the same cooldown and schedule. Optional transient failure
+delays follow `refreshWindow`. Never use this in place of an execution lock.
+Authorize the source and caller independently, recheck under a lock, and
+keep fetch, validation, storage and publication policy in the host.
