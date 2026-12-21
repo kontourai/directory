@@ -271,3 +271,20 @@ keep fetch, validation, storage and publication policy in the host.
 `sourceBatch` selects eligible unique items in the caller's priority order. A budget uses whole units, such as microdollars or calls. Unknown, negative and unaffordable costs are skipped. An estimated budget limits planned work only. Enforce actual spend at the provider boundary. `sourceWorkers(n).run(task)` bounds concurrent work within one worker process and releases capacity on failure. Use the same instance for the whole run. Keep distributed locks, retry timing and persistent spend accounting in the host.
 
 `sourceDecision(current, submitted, context)` returns a minimal audit event or null. Read the current revision under lock, scoped to the authenticated actor. Include the previous decision in the revision to prevent replay. Pass the actor, clock and allowed outcomes from the server. Persist the decision and its effects in the same transaction. The library stores no data.
+
+### Admin operations
+
+Pass only authorized work to `workQueue`. Supply state, urgency, start time in
+milliseconds and optional counts of failures, overdue work and changes. The
+digest counts can overlap. Use the corresponding local targets for direct
+actions. Never serialize the targets or full rows into notifications.
+
+`sourceDelta` compares explicit field names on two observations of the same
+subject. Keep original evidence and revision IDs in the host. Missing, blank
+and null values mean unknown. `automationPolicy` gates observation on host
+permission and holds. Reusing evidence also requires a complete, unchanged
+comparison. The host still enforces freshness, trust, cost, consent and locks.
+Neither operation grants permission to publish, approve or change access.
+
+`outcomeRate` computes events per 100 opportunities, returning null for an
+empty denominator. Label independent event counts separately from conversions.
