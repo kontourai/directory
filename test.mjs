@@ -460,3 +460,79 @@ test('scheduled openings and manual checks advance the same window once', () => 
   assert.throws(() => planSourceCheck({ ...scheduled, attempt: { at: 90, outcome: 'running' } }), RangeError);
   assert.throws(() => planSourceCheck({ ...scheduled, opening: NaN }), RangeError);
 });
+
+import { sourceRegistry, sourceEvidence, sourceHealth, sourceBatch, sourceWorkers, sourceDecision } from '@kontourai/directory';
+
+test('source uses are explicit, immutable and closed to paused or unknown sources', () => {
+  const policy = { id:'publisher', enabled:true, uses:['check'], interval:30, cooldown:2, maxAge:60 };
+  const registry = sourceRegistry([policy, {...policy, id:'paused', enabled:false}]);
+  policy.uses.push('publish');
+  assert.equal(registry.permits('publisher','check'),true);
+  assert.equal(registry.permits('publisher','publish'),false);
+  assert.equal(registry.permits('paused','check'),false);
+  assert.equal(registry.permits('constructor','check'),false);
+  assert.throws(() => registry.lookup('publisher').uses.push('publish'));
+  assert.throws(() => sourceRegistry([policy,policy]));
+  assert.throws(() => sourceRegistry([{...policy,maxAge:NaN}]));
+});
+
+test('only exact source evidence can carry a human verification', () => {
+  const read = { binding:'release', observedAt:5, extent:'full' };
+  const inspect = (input) => sourceEvidence('release', input, 10, 6);
+  assert.deepEqual(inspect(read),{state:'current',observedAt:5,verifiedAt:null});
+  assert.equal(inspect({...read,verifiedAt:6}).verifiedAt,6);
+  assert.equal(inspect({...read,verifiedAt:6,extent:'limited'}).verifiedAt,null);
+  assert.equal(inspect({...read,binding:'previous'}).state,'changed');
+  assert.equal(inspect({...read,observedAt:4}).state,'stale');
+  assert.equal(inspect({...read,verifiedAt:4}).state,'invalid');
+  assert.equal(inspect({...read,observedAt:11}).state,'invalid');
+  assert.equal(inspect(null).state,'missing');
+});
+
+test('health gives review holds precedence and preserves earlier success after failure', () => {
+  const evidence = sourceEvidence('s',{binding:'s',observedAt:10,extent:'full'},11,20);
+  const base = { evidence, review:false, held:false, failed:false, due:true };
+  assert.equal(sourceHealth(base).attention,false);
+  assert.deepEqual(sourceHealth({...base,failed:true}),{action:'recover',attention:true,evidence});
+  assert.equal(sourceHealth({...base,held:true,failed:true}).action,'inspect');
+  assert.equal(sourceHealth({...base,held:true,review:true}).action,'review');
+  assert.equal(sourceHealth({...base,running:true}).action,'wait');
+});
+
+test('batch preserves priority, scope, uniqueness and integer reservations', () => {
+  const costs = { a:2, b:3, c:null, d:1, e:0, f:-1 };
+  const options = {id:x=>x,eligible:x=>x!=='blocked',limit:3,budget:{remaining:3,units:x=>costs[x]}};
+  assert.deepEqual(sourceBatch(['blocked','a','a','b','c','f','d','e'],options),
+    {selected:['a','d','e'],reserved:3,overBudget:3});
+  assert.throws(() => sourceBatch([],{...options,limit:-1}));
+  assert.throws(() => sourceBatch([],{...options,budget:{remaining:NaN}}));
+});
+
+test('bounded workers release a slot on error and respect waiting order', async () => {
+  assert.throws(() => sourceWorkers(0));
+  const workers = sourceWorkers(2);
+  let active=0, peak=0;
+  const order=[];
+  const results = await Promise.allSettled([1,2,3,4].map(id=>workers.run(async()=>{
+    order.push(id); peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    if (id===1) throw Error('failed');
+    return id;
+  })));
+  assert.equal(peak,2);
+  assert.deepEqual(order,[1,2,3,4]);
+  assert.equal(results[0].status,'rejected');
+  assert.equal(results[3].value,4);
+});
+
+test('decisions bind an allowed outcome to the current scoped revision and authenticated actor', () => {
+  const current={id:'s',revision:'r1'};
+  const submitted={...current,decision:'approve',actor:'forged',note:'private'};
+  const context={allowed:['approve','reject'],actor:'staff',now:4};
+  assert.deepEqual(sourceDecision(current,submitted,context),{...current,decision:'approve',actor:'staff',at:4});
+  for (const change of [{id:'other'},{revision:'r2'},{decision:'publish'}])
+    assert.equal(sourceDecision(current,{...submitted,...change},context),null);
+  assert.equal(sourceDecision(null,submitted,context),null);
+  assert.equal(sourceDecision(current,submitted,{...context,actor:''}),null);
+});

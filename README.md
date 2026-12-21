@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.15.0/kontourai-directory-0.15.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.16.0/kontourai-directory-0.16.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -261,3 +261,13 @@ recovery under the same cooldown and schedule. Optional transient failure
 delays follow `refreshWindow`. Never use this in place of an execution lock.
 Authorize the source and caller independently, recheck under a lock, and
 keep fetch, validation, storage and publication policy in the host.
+
+### Source operations
+
+`sourceRegistry` snapshots server-owned policies. Use `permits(id, use)` before scheduling. Unknown or disabled sources and unlisted uses are denied. Policies specify normal interval, cooldown and maximum observation age in milliseconds. Keep URL validation, site rules and authorization at the point of use.
+
+`sourceEvidence(binding, observation, now, maxAge)` compares an opaque source revision with the saved observation. Change the binding when a URL, release or relevant configuration changes. Supply `verifiedAt` only for an explicit verification of that exact full observation. A partial read or a new URL cannot inherit it. Pass the result to `sourceHealth` alongside host holds, reviews and attempt state. Its action is advice for the operator, never permission to fetch or publish.
+
+`sourceBatch` selects eligible unique items in the caller's priority order. A budget uses whole units, such as microdollars or calls. Unknown, negative and unaffordable costs are skipped. An estimated budget limits planned work only. Enforce actual spend at the provider boundary. `sourceWorkers(n).run(task)` bounds concurrent work within one worker process and releases capacity on failure. Use the same instance for the whole run. Keep distributed locks, retry timing and persistent spend accounting in the host.
+
+`sourceDecision(current, submitted, context)` returns a minimal audit event or null. Read the current revision under lock, scoped to the authenticated actor. Include the previous decision in the revision to prevent replay. Pass the actor, clock and allowed outcomes from the server. Persist the decision and its effects in the same transaction. The library stores no data.
