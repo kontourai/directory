@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.18.0/kontourai-directory-0.18.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.19.0/kontourai-directory-0.19.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -321,3 +321,21 @@ const helper = createHelper({ tools: [
 `invoke` method. It sets aside the most a call could cost, then records what it came
 to. `reserve` must check the total and write the entry in one locked step. Turn off
 retries inside the runtime, because they are billed but not counted.
+
+`agentEndpoint` from `@kontourai/directory/mcp` serves the same tools to an outside
+assistant over MCP. It returns a function from `Request` to `Response`. The host
+looks up the key, limits its use and says where a person confirms a change. An
+assistant can never confirm one.
+
+### Names, requests, codes and prices
+
+- `nameKey` gives a comparison key for a name. `similarity` scores two prepared
+  texts from 0 to 1. `closestName` finds the known name worth asking about, or null.
+  None of them decides that two things are the same.
+- `fromOwnPage` checks that a browser sent the request from the site's own page.
+  `readJson` and `readLimited` stop reading at a byte limit. Check who is signed in
+  separately.
+- `newSecret` makes a code for a link or key, `secretHash` is what to store, and
+  `looksSecret` turns away anything else before a lookup. Passwords need a slow hash.
+- `modelPrice` returns list prices last checked on `pricesChecked`, or null for a
+  model that is not listed. `dearest` keeps a spending limit safe for those.
