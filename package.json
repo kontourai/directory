@@ -1,21 +1,25 @@
 {
   "name": "@kontourai/directory",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Area selection, public listing metadata, filter validation and match tracking for curated directories",
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "import": "./dist/mcp.js"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsc --ignoreConfig --declaration --outDir dist --target ES2022 --module NodeNext --strict --skipLibCheck index.ts",
+    "build": "tsc --ignoreConfig --declaration --outDir dist --target ES2022 --module NodeNext --strict --skipLibCheck index.ts mcp.ts",
     "prepack": "npm run build",
-    "test": "npm run build && node --test test.mjs helper.test.mjs"
+    "test": "npm run build && node --test *.test.mjs test.mjs"
   },
   "types": "./dist/index.d.ts",
   "repository": {
@@ -23,6 +27,16 @@
     "url": "git+https://github.com/kontourai/directory.git"
   },
   "devDependencies": {
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "@modelcontextprotocol/server": "2.5.0"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "@modelcontextprotocol/server": "^2.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/server": {
+      "optional": true
+    }
   }
 }
