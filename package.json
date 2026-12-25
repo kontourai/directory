@@ -1,6 +1,6 @@
 {
   "name": "@kontourai/directory",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Area selection, public listing metadata, filter validation and match tracking for curated directories",
   "type": "module",
   "exports": {
@@ -11,13 +11,17 @@
     "./mcp": {
       "types": "./dist/mcp.d.ts",
       "import": "./dist/mcp.js"
+    },
+    "./sign-in": {
+      "types": "./dist/sign-in.d.ts",
+      "import": "./dist/sign-in.js"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsc --ignoreConfig --declaration --outDir dist --target ES2022 --module NodeNext --strict --skipLibCheck index.ts mcp.ts",
+    "build": "tsc --ignoreConfig --declaration --outDir dist --target ES2022 --module NodeNext --strict --skipLibCheck index.ts mcp.ts sign-in.ts",
     "prepack": "npm run build",
     "test": "npm run build && node --test *.test.mjs test.mjs"
   },
@@ -28,14 +32,19 @@
   },
   "devDependencies": {
     "typescript": "6.0.3",
-    "@modelcontextprotocol/server": "2.5.0"
+    "@modelcontextprotocol/server": "2.5.0",
+    "openid-client": "6.9.1"
   },
   "sideEffects": false,
   "peerDependencies": {
-    "@modelcontextprotocol/server": "^2.5.0"
+    "@modelcontextprotocol/server": "^2.5.0",
+    "openid-client": "^6.9.1"
   },
   "peerDependenciesMeta": {
     "@modelcontextprotocol/server": {
+      "optional": true
+    },
+    "openid-client": {
       "optional": true
     }
   }
