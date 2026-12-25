@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.19.0/kontourai-directory-0.19.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.21.0/kontourai-directory-0.21.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`, and `sign-in` needs `openid-client`.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -342,3 +342,28 @@ assistant can never confirm one.
   `looksSecret` turns away anything else before a lookup. Passwords need a slow hash.
 - `modelPrice` returns list prices last checked on `pricesChecked`, or null for a
   model that is not listed. `dearest` keeps a spending limit safe for those.
+
+### Signing in through a company
+
+`@kontourai/directory/sign-in` lets people come in through Google, Facebook, Discord or
+X at the host's own address, so that is the address the company shows them. The host
+keeps the accounts and sets the cookies.
+
+```ts
+import { finish, providers, start } from '@kontourai/directory/sign-in';
+
+providers();                                       // the ones with GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET set, and so on
+const { to, started } = (await start('google', 'https://example.com/account/google/back'))!;
+// Keep `started` in an HttpOnly cookie for ten minutes and send the browser to `to`.
+const came = await finish(new URL(address), started);   // null when anything does not add up
+```
+
+- `start` asks for an address only. `{ name: true }` as its fourth argument asks Google
+  for what they are called too.
+- `came.who.sure` means the company runs that mailbox. Otherwise send the address a
+  link before trusting it, or anyone could claim it.
+- `came.proof` holds what Google signed, for a host whose accounts are kept by a
+  service that checks it too. With Supabase:
+  `signInWithIdToken({ provider: 'google', token: proof.idToken, access_token: proof.accessToken, nonce: proof.nonce })`.
+- `SIGN_IN_STAND_IN=http://127.0.0.1:<port>` offers a pretend company for browser
+  tests. Any other address is ignored.
