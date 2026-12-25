@@ -7,6 +7,12 @@ const prices: Readonly<Record<string, ModelPrice>> = {
   'glm-5.4': { input: 1.4, output: 4.4, cacheRead: 0.26 },
   'glm-5.2': { input: 1.4, output: 4.4, cacheRead: 0.26 },
   'glm-4.6': { input: 0.6, output: 2.2, cacheRead: 0.11 },
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1 },
+  'claude-sonnet-5': { input: 2, output: 10 },
+  // Up to 100,000 tokens of input. Longer requests cost five times as much.
+  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+  'claude-haiku-4-5': { input: 1, output: 5 },
 };
 /** Null when the model has no price here. Show tokens then, or count it at `dearest` to keep a limit safe. */
 export function modelPrice(model: string | null | undefined): ModelPrice | null {
