@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.16.0/kontourai-directory-0.16.0.tgz) with npm or pnpm. No runtime dependencies are required.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.18.0/kontourai-directory-0.18.0.tgz) with npm or pnpm. No runtime dependencies are required.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -288,3 +288,36 @@ Neither operation grants permission to publish, approve or change access.
 
 `outcomeRate` computes events per 100 opportunities, returning null for an
 empty denominator. Label independent event counts separately from conversions.
+
+### Staff helper
+
+`createHelper({ tools })` serves one list of tools to a chat, an outside agent and
+a script. Each tool names its inputs and either looks or changes. The host supplies
+the tools, access, storage and routes.
+
+```js
+const helper = createHelper({ tools: [
+  { kind: 'look', name: 'stock', label: 'What is left', about: 'How many of each thing are left.',
+    run: async shop => ({ summary: `${await shop.count()} left.` }) },
+  { kind: 'change', name: 'close', label: 'Close the shop', about: 'Close it for today.', allowed: shop => shop.owner,
+    plan: async () => ({ summary: 'Close the shop today?', label: 'Close it' }),
+    apply: async shop => { await shop.close(); return { summary: 'The shop is closed.' } } },
+] })
+```
+
+- `call` checks access and input, then looks or plans. It never changes anything.
+- `confirm` takes the `revision` of a plan. It plans again and applies only when the
+  result is the same. Call it only from something a signed-in person pressed, on a
+  route protected against cross-site requests. Return what the plan depends on as
+  `basis`. Two confirmations at the same moment are the host's to lock.
+- `ask` lets a model choose tools and word the answer. It makes at most three calls
+  in one deadline. The model sees text without addresses, emails or ids. A failed
+  call, or an answer that claims a change, falls back to the tools' own words. Pass
+  `{ off: 'why' }` to run without a model.
+- `list` gives JSON Schema inputs, ready for an MCP server. `helperText` gives an
+  outcome as plain text, with a link where a person can confirm.
+
+`withSpendingLimit(runtime, { ledger, price, model })` wraps any runtime with an
+`invoke` method. It sets aside the most a call could cost, then records what it came
+to. `reserve` must check the total and write the entry in one locked step. Turn off
+retries inside the runtime, because they are billed but not counted.
