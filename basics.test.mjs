@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { closestName, createHelper, formatCost, fromOwnPage, looksSecret, modelPrice, nameKey, newSecret, readJson, readLimited, secretHash, similarity } from '@kontourai/directory';
+import { agentKeys, closestName, connectCommand, createHelper, formatCost, fromOwnPage, looksSecret, modelPrice, nameKey, newSecret, readJson, readLimited, secretHash, similarity } from '@kontourai/directory';
 import { agentEndpoint } from '@kontourai/directory/mcp';
 
 test('names compare by what they say', () => {
@@ -46,4 +46,14 @@ test('an outside assistant can look and prepare, with a key and within its limit
   assert.match((await said('close', { day: 'Monday' })).content[0].text, /Close on Monday\?\nNothing has changed yet\. A person can confirm it here: https:\/\/shop\.example\/confirm\?day=Monday/); assert.equal(shut, 0);
   assert.equal((await ask('', {}, 'good', '[]')).status, 400);
   assert.equal((await ask('tools/list')).status, 429);
+});
+test('a person can make and use keys, and only their hash is kept', async () => {
+  const kept = [], keys = agentKeys({ prefix: 'sh_', most: 2, inUse: async owner => kept.filter(k => k.owner === owner).length, save: async k => kept.push(k), find: async hash => kept.find(k => k.hash === hash)?.owner ?? null });
+  const made = await keys.make('kay', ' Claude\u0000\n on my laptop '); assert.equal(made.ok, true); assert.match(made.key, /^sh_[\w-]{43}$/);
+  assert.equal(kept[0].name, 'Claude on my laptop'); assert.equal(JSON.stringify(kept).includes(made.key), false);
+  assert.equal(await keys.open(made.key), 'kay'); for (const bad of [`${made.key}x`, made.key.slice(3), kept[0].hash, '']) assert.equal(await keys.open(bad), null);
+  for (const empty of ['', '  ', null, 4]) assert.deepEqual(await keys.make('kay', empty), { ok: false, message: 'Say which assistant it is for.' });
+  await keys.make('kay', 'Two'); assert.equal((await keys.make('kay', 'Three')).ok, false); assert.equal((await keys.make('lee', 'One')).ok, true); assert.equal(kept.length, 3);
+  assert.equal(connectCommand({ name: 'shop', address: 'https://shop.example/mcp', key: 'sh_a' }), 'claude mcp add --transport http shop https://shop.example/mcp --header "Authorization: Bearer sh_a"');
+  for (const bad of [{ name: 'a; b' }, { address: 'https://a.example/$(x)' }, { key: 'a"b' }]) assert.throws(() => connectCommand({ name: 'shop', address: 'https://a.example', key: 'k', ...bad }));
 });
