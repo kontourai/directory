@@ -335,6 +335,9 @@ assistant can never confirm one.
 - `fromOwnPage` checks that a browser sent the request from the site's own page.
   `readJson` and `readLimited` stop reading at a byte limit. Check who is signed in
   separately.
+- `agentKeys` makes and checks the keys people give their own assistants. The host
+  stores a hash, a name and whose it is, and passes `open` to `agentEndpoint`.
+  `connectCommand` is what to paste into Claude Code.
 - `newSecret` makes a code for a link or key, `secretHash` is what to store, and
   `looksSecret` turns away anything else before a lookup. Passwords need a slow hash.
 - `modelPrice` returns list prices last checked on `pricesChecked`, or null for a
