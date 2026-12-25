@@ -358,6 +358,8 @@ const { to, started } = (await start('google', 'https://example.com/account/goog
 const came = await finish(new URL(address), started);   // null when anything does not add up
 ```
 
+- `start` asks for an address only. `{ name: true }` as its fourth argument asks Google
+  for what they are called too.
 - `came.who.sure` means the company runs that mailbox. Otherwise send the address a
   link before trusting it, or anyone could claim it.
 - `came.proof` holds what Google signed, for a host whose accounts are kept by a

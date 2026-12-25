@@ -15,6 +15,7 @@ test('a company is offered only when it is set up, and is asked for no more than
   assert.equal(await start('facebook', back, env), null); assert.equal(await start('constructor', back, env), null);
   const { to, started } = await start('google', back, env), q = new URL(to).searchParams;
   assert.equal(new URL(to).origin, 'https://accounts.google.com'); assert.equal(q.get('scope'), 'openid email'); assert.equal(q.get('redirect_uri'), back); assert.equal(q.get('code_challenge_method'), 'S256');
+  assert.equal(new URL((await start('google', back, env, { name: true })).to).searchParams.get('scope'), 'openid email profile');
   assert.equal(q.get('nonce'), mark(started.nonce)); for (const secret of [started.verifier, started.nonce, 'hush']) assert(!to.includes(secret));
 });
 

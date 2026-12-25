@@ -52,10 +52,11 @@ function setUp(id: string, env: Env, fetcher?: oidc.CustomFetch) {
   if (id === 'example') oidc.allowInsecureRequests(config);
   return { ...found, config };
 }
-export async function start(id: string, back: string, env: Env = ours()): Promise<{ to: string; started: Started } | null> {
+/** Leaves with nothing but an address, unless `name` asks Google for what they are called too. */
+export async function start(id: string, back: string, env: Env = ours(), { name = false } = {}): Promise<{ to: string; started: Started } | null> {
   const p = setUp(id, env); if (!p) return null;
   const started = { provider: id, state: oidc.randomState(), nonce: oidc.randomNonce(), verifier: oidc.randomPKCECodeVerifier() };
-  const to = oidc.buildAuthorizationUrl(p.config, { redirect_uri: back, scope: p.scope, state: started.state, code_challenge: await oidc.calculatePKCECodeChallenge(started.verifier), code_challenge_method: 'S256', ...(p.signed ? { nonce: await mark(started.nonce), prompt: 'select_account' } : {}) });
+  const to = oidc.buildAuthorizationUrl(p.config, { redirect_uri: back, scope: name && id === 'google' ? `${p.scope} profile` : p.scope, state: started.state, code_challenge: await oidc.calculatePKCECodeChallenge(started.verifier), code_challenge_method: 'S256', ...(p.signed ? { nonce: await mark(started.nonce), prompt: 'select_account' } : {}) });
   return { to: to.href, started };
 }
 /** What the company signed, for a host whose accounts are kept by a service that checks it too. Such a service gets `nonce` as it is, and compares its mark. */
