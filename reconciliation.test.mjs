@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defineMonitor, reconcileRecords, sourceEvidence, workQueue } from '@kontourai/directory';
+import { compareSnapshots, defineMonitor, reconcileRecords, sourceEvidence, workQueue } from '@kontourai/directory';
 
 const read = { binding: 'v1', observedAt: 10, extent: 'full' };
 const evidence = sourceEvidence('v1', read, 12, 5);
@@ -100,4 +100,76 @@ test('a monitor maps different schemas and checks the current binding before tou
   assert.equal(check({ ...input, now: 15, expected: [null] }).reason, 'stale');
   assert.throws(() => defineMonitor({ ...definition, fields: [] }), RangeError);
   assert.throws(() => defineMonitor({ ...definition, maxAge: -1 }), RangeError);
+});
+
+const snapshot = (rows, scope = ['region', 2027]) => ({ scope, rows, extent: 'full', count: rows.length });
+function snapshots(rows) {
+  return { expected: snapshot(rows), capture: { ...snapshot(rows), observedAt: 10 },
+    now: 12, maxAge: 5, fields: ['status'], project: item => item };
+}
+
+test('snapshots compare exact ordered scopes without delimiter or type collisions', () => {
+  const input = snapshots([row('private-key')]);
+  assert.equal(compareSnapshots(input).state, 'same');
+  for (const [left, right] of [
+    [['a|b', 'c'], ['a', 'b|c']], [['year', 2027], ['year', '2027']],
+    [['area', 'release'], ['release', 'area']], [['x'], ['x','y']],
+  ]) {
+    const result = compareSnapshots({ ...input, expected: { ...input.expected, scope: left },
+      capture: { ...input.capture, scope: right } });
+    assert.deepEqual(result, { state: 'blocked', reason: 'changed', matched: 0, exceptions: [] });
+  }
+  for (const scope of [[], [''], [' a'], ['a '], [null], [undefined], [true], [NaN], [3.5],
+    [Number.MAX_SAFE_INTEGER + 1], [{}], Array(1), null]) {
+    assert.equal(compareSnapshots({ ...input, expected: { ...input.expected, scope },
+      capture: { ...input.capture, scope } }).state, 'blocked');
+  }
+});
+
+test('reject unusable evidence or incomplete sets before preparing, projecting or reading rows', () => {
+  const input = snapshots([{ get key() { assert.fail('row read'); } }]);
+  const fail = () => assert.fail('premature callback');
+  for (const [patch, reason] of [
+    [{ capture: null }, 'missing'],
+    [{ capture: { ...input.capture, observedAt: 7 } }, 'stale'],
+    [{ capture: { ...input.capture, verifiedAt: 9 } }, 'invalid'],
+    [{ capture: { ...input.capture, observedAt: 13 } }, 'invalid'],
+    [{ capture: { ...input.capture, scope: ['other'] } }, 'changed'],
+    ...['expected','capture'].flatMap(side => [{ extent: 'limited' }, { count: 0 }, { count: 2 },
+      { count: undefined }, { rows: null }, { rows: Array(1) }].map(change => [{ [side]: { ...input[side], ...change } }, 'limited'])),
+  ]) {
+    for (const callbacks of [{ project: fail }, { prepare: fail }]) {
+      assert.deepEqual(compareSnapshots({ ...input, ...callbacks, ...patch }),
+        { state: 'blocked', reason, matched: 0, exceptions: [] });
+    }
+  }
+});
+
+test('one shared index per comparison, including collisions on just one side', () => {
+  const a = { name: 'private-label', time: 10, status: 'open' };
+  const b = { ...a, time: 12 };
+  const { project: _, ...input } = snapshots([a,b]);
+  let calls = 0;
+  const prepare = (before, after) => {
+    calls++;
+    const collision = [before, after].some(rows => new Set(rows.map(r => r.name)).size < rows.length);
+    return item => row(collision ? JSON.stringify([item.name, item.time]) : item.name, { status: item.status });
+  };
+  const compare = (before, after) => compareSnapshots({ ...input, expected: snapshot(before),
+    capture: { ...snapshot(after), observedAt: 10 }, prepare });
+  assert.deepEqual(compare([a,b], [b]).exceptions, [{ state: 'expectedOnly', expected: [0], observed: [] }]);
+  assert.deepEqual(compare([a], [b,a]).exceptions, [{ state: 'observedOnly', expected: [], observed: [0] }]);
+  assert.equal(compare([a], [b]).state, 'same');
+  assert.equal(calls, 3);
+});
+
+test('scope, keys and values stay out of output and snapshot results match the existing monitor', () => {
+  const source = snapshots([row('private-1'),row('private-2'),row('private-2'),row(null)]);
+  const capture = { ...source.capture, rows: [row('private-1', { status: 'secret' }), row('private-3')], count: 2 };
+  const result = compareSnapshots({ ...source, capture });
+  assert.deepEqual(result, compare(source.expected.rows, capture.rows));
+  assert.doesNotMatch(JSON.stringify(result), /private|region|2027|secret/);
+  assert.equal(compareSnapshots(snapshots([])).state, 'empty');
+  assert.throws(() => compareSnapshots({ ...source, fields: [] }), RangeError);
+  assert.throws(() => compareSnapshots({ ...source, maxAge: 0 }), RangeError);
 });

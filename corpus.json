@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 2,
+  "builtOn": [],
+  "product": "directory",
+  "title": "Kontour Directory",
+  "repo": "kontourai/directory",
+  "purpose": "Compare evidence and prioritize review across independently operated directories.",
+  "landing": "README.md",
+  "documents": [
+    {
+      "source": "docs/snapshots.md",
+      "section": "Guides",
+      "covers": ["reconciliation.ts", "reconciliation.test.mjs", "examples/snapshots.mjs"]
+    }
+  ],
+  "topics": [
+    { "id": "snapshots", "title": "Scope a snapshot comparison and interpret the result", "source": "docs/snapshots.md" }
+  ]
+}
