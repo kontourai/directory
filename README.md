@@ -436,3 +436,9 @@ const came = await finish(new URL(address), started);   // null when anything do
 ## License
 
 Directory is available under the [Apache License 2.0](LICENSE). The license is included in the npm package starting with version 0.24.1. Third-party peer dependencies retain their own licenses.
+
+## Pause a busy provider
+
+Create one `providerCooldown({ delayMs: 60_000 })` per independent quota and share it across workers in that process. Call `gate.run(() => runtime.invoke(request))` outside any spending or usage wrapper. The first structured `RATE_LIMITED` error reaches the caller unchanged. A host with a different error contract can supply a `limited(error)` predicate. Never classify failures from page content.
+
+During the pause, new calls reject with `ProviderCooldownError` and an epoch millisecond `retryAt`. Mark these checks incomplete and leave freshness unchanged. When the delay expires, one call can test recovery. Other callers still defer while it runs. A successful test reopens the gate unless another rate limit intervened. An unrelated test error allows another single probe. Calls already running finish normally. The gate has no timer, persistent state, retry loop, cross-process coordination or control over provider SDK retries. Keep request deadlines and any later scheduling in the host.
