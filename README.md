@@ -432,3 +432,7 @@ const came = await finish(new URL(address), started);   // null when anything do
   `signInWithIdToken({ provider: 'google', token: proof.idToken, access_token: proof.accessToken, nonce: proof.nonce })`.
 - `SIGN_IN_STAND_IN=http://127.0.0.1:<port>` offers a pretend company for browser
   tests. Any other address is ignored.
+
+## License
+
+Directory is available under the [Apache License 2.0](LICENSE). The license is included in the npm package starting with version 0.24.1. Third-party peer dependencies retain their own licenses.
