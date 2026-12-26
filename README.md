@@ -103,6 +103,56 @@ after 15 minutes, the second after a day. Later failures use the regular
 interval. A retry never delays a normal check, bypasses a hold or cooldown,
 or preempts a scheduled release. Handle permanent failures separately.
 
+### Comparing records across two systems (0.22.0, unreleased)
+
+Run `npm run build && node examples/monitors.mjs` in this checkout to try
+one review loop with a venue calendar, a camp schedule, a public register
+and a municipal permit feed. The examples use invented data.
+
+Use `defineMonitor` when the local records and the source have different
+shapes but share an exact identity. Choose one authorized population, a
+stable key and the fields the source can actually establish. For example,
+compare jobs that should have completed inspection with the city's records
+for those permit numbers in the same jurisdiction.
+
+```js
+import { defineMonitor } from '@kontourai/directory'
+
+const check = defineMonitor({
+  fields: ['status'], maxAge: 86400000,
+  expected: job => ({ key: job.permit, values: { status: 'Complete' } }),
+  observed: p => ({ key: p.permitnum, values: { status: p.statuscurrent } }),
+})
+const report = check({ expected: jobs, observed: permits, binding, capture, now })
+```
+
+The host runs the check. It performs no fetching or scheduling. For already
+normalized lists use `reconcileRecords(expected, observed, { fields, evidence })`
+with the result of `sourceEvidence`. In either case times are epoch milliseconds
+and `maxAge` is a duration in milliseconds.
+
+Bind the capture to the source configuration, filters and scope. Use the
+actual capture time and mark truncated or failed reads as limited or missing.
+If the local baseline is incomplete, stop before comparing. A final date
+alone can also mean an expired permit.
+
+- `blocked` returns one source problem for staff. Stale, partial, missing,
+  invalid or differently bound evidence produces no row comparisons.
+- `empty` means both lists were empty. `same` requires at least one pair
+  and agreement on every selected field. Neither grants verification.
+- `review` includes exceptions for `changed` or `uncertain` pairs, duplicate
+  keys (`ambiguous`), unusable keys (`unidentified`) and keys seen on only
+  one side (`expectedOnly`, `observedOnly`). A one-sided key is a prompt to
+  investigate. Never remove a record automatically. Unknown values preserve
+  any known differences alongside the missing field names.
+
+Pass exceptions to `workQueue` with the site's urgency and review policy.
+Their `expected` and `observed` positions index only the original arrays.
+Resolve them locally before reordering. Keep durable IDs and source revisions
+in the host and recheck them under lock before a decision. Use fixed field
+names and send only authorized aggregate counts to notifications. Keep
+identity review, publication, consent and availability decisions separate.
+
 ### Comparing schedules
 
 Use `compareOccurrences(saved, published, { complete })` after isolating one
