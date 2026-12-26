@@ -1,6 +1,6 @@
 // Fictional exports. Run this example in a fresh install of the release.
 import assert from 'node:assert/strict';
-import { compareSnapshots } from '@kontourai/directory';
+import { compareSnapshots, summarizeSnapshots } from '@kontourai/directory';
 
 const clock = { now: 1200, maxAge: 500 };
 const expected = {
@@ -51,4 +51,9 @@ assert.deepEqual(compareSnapshots(schedule).exceptions, [
 ]);
 const prior = { ...schedule.capture, scope: ['workshop', 2026] };
 assert.equal(compareSnapshots({ ...schedule, capture: prior }).reason, 'changed');
+const olderRead = compareSnapshots({ ...listings, expected: { ...expected, observedAt: 1050 } });
+assert.equal(olderRead.reason, 'invalid');
+const summary = summarizeSnapshots([compareSnapshots(listings), olderRead]);
+assert.equal(summary.state, 'incomplete');
+assert.equal(summary.exceptions, 1);
 console.log('Listing and schedule snapshots passed.');

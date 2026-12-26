@@ -72,7 +72,8 @@ function complete<Row>(snapshot: RecordSnapshot<Row>) {
 /** Compare two snapshots of one schema. A historical baseline is allowed.
  * Only prepare an index or project records after both sets pass preflight. */
 export function compareSnapshots<Row>(input: {
-  expected: RecordSnapshot<Row>;
+  /** When recorded, this observation cannot postdate the new capture. */
+  expected: RecordSnapshot<Row> & { observedAt?: number };
   capture: (RecordSnapshot<Row> & Pick<SourceObservation, 'observedAt' | 'verifiedAt'>) | null;
   now: number;
   maxAge: number;
@@ -88,6 +89,12 @@ export function compareSnapshots<Row>(input: {
     observedAt: capture.observedAt, verifiedAt: capture.verifiedAt,
   }, now, maxAge);
   if (!capture || evidence.state !== 'current') return reconcileRecords([], [], { fields, evidence });
+  if ('observedAt' in expected) {
+    const prior = expected.observedAt;
+    if (prior === undefined || !Number.isSafeInteger(prior) || prior < 0 || prior > capture.observedAt) {
+      return { state: 'blocked', reason: 'invalid', matched: 0, exceptions: [] as RecordException[] } as const;
+    }
+  }
   if (!complete(expected) || !complete(capture)) {
     return { state: 'blocked', reason: 'limited', matched: 0, exceptions: [] as RecordException[] } as const;
   }
@@ -142,4 +149,24 @@ export function reconcileRecords(expected: readonly ReconciliationRow[], observe
   }
   const state = exceptions.length ? 'review' : matched ? 'same' : 'empty';
   return { state, matched, exceptions } as const;
+}
+
+/** Supply one result per planned comparison, including null for a missing run.
+ * A coverage failure cannot hide findings from the other comparisons. */
+export function summarizeSnapshots(reports: readonly (ReturnType<typeof compareSnapshots> | null)[]) {
+  const sources = { blocked: 0, empty: 0, review: 0, same: 0 };
+  let matched = 0;
+  let exceptions = 0;
+  for (const report of reports) {
+    if (!report) {
+      sources.blocked++;
+      continue;
+    }
+    sources[report.state]++;
+    matched += report.matched;
+    exceptions += report.exceptions.length;
+  }
+  const state = !reports.length || sources.blocked || sources.empty ? 'incomplete'
+    : sources.review ? 'review' : 'same';
+  return { state, sources, matched, exceptions } as const;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareSnapshots, defineMonitor, reconcileRecords, sourceEvidence, workQueue } from '@kontourai/directory';
+import { compareSnapshots, summarizeSnapshots, defineMonitor, reconcileRecords, sourceEvidence, workQueue } from '@kontourai/directory';
 
 const read = { binding: 'v1', observedAt: 10, extent: 'full' };
 const evidence = sourceEvidence('v1', read, 12, 5);
@@ -172,4 +172,37 @@ test('scope, keys and values stay out of output and snapshot results match the e
   assert.equal(compareSnapshots(snapshots([])).state, 'empty');
   assert.throws(() => compareSnapshots({ ...source, fields: [] }), RangeError);
   assert.throws(() => compareSnapshots({ ...source, maxAge: 0 }), RangeError);
+});
+
+test('a fresh capture must not roll a dated baseline backwards', () => {
+  const input = snapshots([row('a')]);
+  for (const observedAt of [11, 13, -1, 1.5, undefined, null, NaN, Infinity]) {
+    const result = compareSnapshots({
+      ...input, expected: { ...input.expected, observedAt },
+      capture: { ...input.capture, verifiedAt: 12 },
+      prepare() { assert.fail('read a reversed or invalid pair'); },
+    });
+    assert.deepEqual(result, { state: 'blocked', reason: 'invalid', matched: 0, exceptions: [] });
+  }
+  // Historical baselines do not have to satisfy the capture freshness window.
+  for (const observedAt of [0, 10]) {
+    assert.equal(compareSnapshots({ ...input, expected: { ...input.expected, observedAt } }).state, 'same');
+  }
+});
+
+test('a mixed review preserves findings without exposing records or declaring full coverage', () => {
+  const pair = snapshots([row('sensitive')]);
+  const same = compareSnapshots(pair);
+  const review = compareSnapshots({ ...pair, capture: { ...pair.capture, count: 0, rows: [] } });
+  const blocked = compareSnapshots({ ...pair, capture: null });
+  const empty = compareSnapshots(snapshots([]));
+  assert.deepEqual(summarizeSnapshots([same, review, empty, blocked, null]), {
+    state: 'incomplete', sources: { same: 1, review: 1, empty: 1, blocked: 2 },
+    matched: 1, exceptions: 1,
+  });
+  for (const reports of [[], Array(1), [empty], [same, null], [review, blocked]]) {
+    assert.equal(summarizeSnapshots(reports).state, 'incomplete');
+  }
+  assert.equal(summarizeSnapshots([same, review]).state, 'review');
+  assert.equal(summarizeSnapshots([same]).state, 'same');
 });
