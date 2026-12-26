@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { defineMonitor, reconcileRecords, sourceEvidence, workQueue } from '@kontourai/directory';
+
+const read = { binding: 'v1', observedAt: 10, extent: 'full' };
+const evidence = sourceEvidence('v1', read, 12, 5);
+const row = (key, values = { status: 'active' }) => ({ key, values });
+const compare = (expected, observed, fields = ['status']) =>
+  reconcileRecords(expected, observed, { fields, evidence });
+
+test('identity is exact, ordering is irrelevant and no rows give no assurance', () => {
+  const a = row('__proto__', { active: false, count: 0 });
+  const b = row('b', { active: true, count: 7 });
+  assert.deepEqual(compare([a,b], [b,a], ['active','count']), { state: 'same', matched: 2, exceptions: [] });
+  assert.deepEqual(compare([], []), { state: 'empty', matched: 0, exceptions: [] });
+  assert.throws(() => compare([], [], []), RangeError);
+  assert.throws(() => compare([a], [], ['x','x']), RangeError);
+  assert.deepEqual(compare([row('A')], [row('a')]).exceptions, [
+    { state: 'expectedOnly', expected: [0], observed: [] },
+    { state: 'observedOnly', expected: [], observed: [0] },
+  ]);
+});
+
+test('an unusable snapshot raises one source problem without fabricating row changes', () => {
+  for (const observation of [null, { ...read, extent: 'limited' }, { ...read, binding: 'v2' },
+    { ...read, observedAt: 7 }, { ...read, observedAt: 13 }]) {
+    const evidence = sourceEvidence('v1', observation, 12, 5);
+    const report = reconcileRecords([row('a'), row('b')], [row('a')], { fields: ['status'], evidence });
+    assert.deepEqual(report, { state: 'blocked', reason: evidence.state, matched: 0, exceptions: [] });
+  }
+});
+
+test('ambiguous keys never select a winner, and unidentified rows never match each other', () => {
+  const report = compare([row('x'),row('x'),row('y'),row(null),row(' z')],
+    [row('x'),row('y'),row('y'),row(''),row(null)]);
+  assert.equal(report.matched, 0);
+  assert.deepEqual(report.exceptions.filter(x => x.state === 'ambiguous'), [
+    { state: 'ambiguous', expected: [0,1], observed: [0] },
+    { state: 'ambiguous', expected: [2], observed: [1,2] },
+  ]);
+  assert.equal(report.exceptions.filter(x => x.state === 'unidentified').length, 4);
+  for (const side of ['expected','observed']) {
+    assert.deepEqual(report.exceptions.flatMap(x => x[side]).sort(), [0,1,2,3,4]);
+  }
+});
+
+test('venue calendar changes stay local and can feed a staff queue', () => {
+  const old = row('private-event-id', { starts: '20:00', venue: 'private venue' });
+  const next = row(old.key, { ...old.values, starts: '21:00' });
+  const report = compare([old], [next], ['starts','venue']);
+  assert.deepEqual(report, { state: 'review', matched: 0, exceptions: [
+    { state: 'changed', expected: [0], observed: [0], changed: ['starts'], unknown: [] },
+  ] });
+  const queue = workQueue(report.exceptions, item => ({
+    state: 'open', since: 10, signals: { change: Number(item.state === 'changed') },
+  }));
+  assert.equal(queue.digest.change, 1);
+  assert.doesNotMatch(JSON.stringify(queue), /private|20:00|21:00/);
+});
+
+test('camp session changes remain visible alongside unknown registration evidence', () => {
+  const saved = row('session', { fee: 90, opens: '2027-03-02' });
+  for (const opens of [undefined, NaN, null, ' ', Infinity]) {
+    const feed = row('session', { fee: 100, opens });
+    assert.deepEqual(compare([saved], [feed], ['fee','opens']).exceptions, [
+      { state: 'uncertain', expected: [0], observed: [0], changed: ['fee'], unknown: ['opens'] },
+    ]);
+  }
+});
+
+test('registry comparison concerns only the public fields the host selected', () => {
+  const existing = row('registry-id', { discipline: 'OT' });
+  const release = row(existing.key, { discipline: 'OT', location: 'other' });
+  assert.equal(compare([existing], [release], ['discipline']).state, 'same');
+  assert.equal(compare([existing], [release], ['discipline','location']).state, 'review');
+});
+
+test('a municipal final date alone cannot establish completion', () => {
+  const permits = ['Complete','Expired-Closed','Withdrawn'].map((status,i) =>
+    row(String(i), { status, hasFinalDate: true }));
+  const jobs = permits.map(({key}) => row(key, { status: 'Complete', hasFinalDate: true }));
+  const report = compare(jobs, permits, ['status','hasFinalDate']);
+  assert.equal(report.matched, 1);
+  assert.deepEqual(report.exceptions.map(x => x.changed), [['status'], ['status']]);
+});
+
+test('a monitor maps different schemas and checks the current binding before touching rows', () => {
+  const fields = ['status'];
+  const definition = {
+    fields, maxAge: 5,
+    expected: job => row(job.permit, { status: 'Complete' }),
+    observed: permit => row(permit.id, { status: permit.state }),
+  };
+  const check = defineMonitor(definition);
+  fields[0] = 'unrelated';
+  const input = { binding: 'v1', capture: read, now: 12, expected: [{ permit: 'key' }],
+    observed: [{ id: 'key', state: 'Complete' }] };
+  assert.equal(check(input).state, 'same');
+  assert.equal(check({ ...input, binding: 'v2', observed: [null] }).reason, 'changed');
+  assert.equal(check({ ...input, now: 15, expected: [null] }).reason, 'stale');
+  assert.throws(() => defineMonitor({ ...definition, fields: [] }), RangeError);
+  assert.throws(() => defineMonitor({ ...definition, maxAge: -1 }), RangeError);
+});
