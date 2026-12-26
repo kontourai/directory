@@ -40,6 +40,62 @@ export function defineMonitor<Local, External>(definition: {
   };
 }
 
+export interface RecordSnapshot<Row> {
+  /** Ordered identifiers, independently recorded for each set. */
+  scope: readonly (string | number)[];
+  extent: SourceObservation['extent'];
+  /** If the source advertises a count, supply it even when zero. */
+  count?: number;
+  rows: readonly Row[];
+}
+
+type Projection<Row> = (row: Row) => ReconciliationRow;
+
+function scopeKey(parts: RecordSnapshot<unknown>['scope']): string {
+  if (!Array.isArray(parts) || !parts.length) return '';
+  const values: (string | number)[] = [];
+  for (const part of parts) {
+    if (typeof part === 'string' ? !part || part.trim() !== part : !Number.isSafeInteger(part)) return '';
+    values.push(part);
+  }
+  return JSON.stringify(values);
+}
+
+function complete<Row>(snapshot: RecordSnapshot<Row>) {
+  if (snapshot.extent !== 'full' || !Array.isArray(snapshot.rows) ||
+      ('count' in snapshot && snapshot.count !== snapshot.rows.length)) return false;
+  // Array.map skips holes. An omitted record cannot establish a complete set.
+  for (let i = 0; i < snapshot.rows.length; i++) if (!Object.hasOwn(snapshot.rows, i)) return false;
+  return true;
+}
+
+/** Compare two snapshots of one schema. A historical baseline is allowed.
+ * Only prepare an index or project records after both sets pass preflight. */
+export function compareSnapshots<Row>(input: {
+  expected: RecordSnapshot<Row>;
+  capture: (RecordSnapshot<Row> & Pick<SourceObservation, 'observedAt' | 'verifiedAt'>) | null;
+  now: number;
+  maxAge: number;
+  fields: readonly string[];
+} & ({ project: Projection<Row> } | {
+  prepare: (expected: readonly Row[], observed: readonly Row[]) => Projection<Row>;
+})) {
+  const { expected, capture, now, maxAge } = input;
+  const fields = [...input.fields];
+  sourceDelta(fields, null, null);
+  const evidence = sourceEvidence(scopeKey(expected.scope), capture && {
+    binding: scopeKey(capture.scope), extent: capture.extent,
+    observedAt: capture.observedAt, verifiedAt: capture.verifiedAt,
+  }, now, maxAge);
+  if (!capture || evidence.state !== 'current') return reconcileRecords([], [], { fields, evidence });
+  if (!complete(expected) || !complete(capture)) {
+    return { state: 'blocked', reason: 'limited', matched: 0, exceptions: [] as RecordException[] } as const;
+  }
+  const project = 'prepare' in input ? input.prepare(expected.rows, capture.rows) : input.project;
+  return reconcileRecords(expected.rows.map(row => project(row)), capture.rows.map(row => project(row)),
+    { fields, evidence });
+}
+
 /** Compare two complete, equally scoped sets. Positions refer to the supplied
  * arrays only. No identities, values, inferred deletions or write authority. */
 export function reconcileRecords(expected: readonly ReconciliationRow[], observed: readonly ReconciliationRow[],

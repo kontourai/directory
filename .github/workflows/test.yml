@@ -3,6 +3,8 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  docs:
+    uses: kontourai/.github/.github/workflows/docs-gate.yml@1b30944244f1fe6a40e21bd1b447c45c0724e17e
   secret-scan:
     uses: kontourai/.github/.github/workflows/secret-scan.yml@a5a3d3e6a93f4bdb6017164a1917507394b6912c
   test:
@@ -27,5 +29,6 @@ jobs:
           mkdir -p example
           cd example
           npm install --no-audit --no-fund --ignore-scripts "$GITHUB_WORKSPACE/$archive"
-          cp "$GITHUB_WORKSPACE/examples/monitors.mjs" .
+          cp "$GITHUB_WORKSPACE"/examples/*.mjs .
           node monitors.mjs
+          node snapshots.mjs
