@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.21.0/kontourai-directory-0.21.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`, and `sign-in` needs `openid-client`.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.22.0/kontourai-directory-0.22.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`, and `sign-in` needs `openid-client`.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -103,7 +103,7 @@ after 15 minutes, the second after a day. Later failures use the regular
 interval. A retry never delays a normal check, bypasses a hold or cooldown,
 or preempts a scheduled release. Handle permanent failures separately.
 
-### Comparing records across two systems (0.22.0, unreleased)
+### Comparing records across two systems (0.22.0)
 
 Run `npm run build && node examples/monitors.mjs` in this checkout to try
 one review loop with a venue calendar, a camp schedule, a public register
@@ -123,7 +123,13 @@ const check = defineMonitor({
   expected: job => ({ key: job.permit, values: { status: 'Complete' } }),
   observed: p => ({ key: p.permitnum, values: { status: p.statuscurrent } }),
 })
+const now = Date.now()
+const binding = 'example-city:electrical:2026'
+const capture = { binding, observedAt: now - 60000, extent: 'full' }
+const jobs = [{ permit: 'P-1' }]
+const permits = [{ permitnum: 'P-1', statuscurrent: 'Expired-Closed' }]
 const report = check({ expected: jobs, observed: permits, binding, capture, now })
+// report.state === 'review' and report.exceptions[0].changed contains 'status'
 ```
 
 The host runs the check. It performs no fetching or scheduling. For already
