@@ -25,6 +25,7 @@ Run `npm run build && node examples/snapshots.mjs` in the repository. The [execu
 ## Supply the boundaries
 
 - Use an ordered list of identifiers, such as publisher, jurisdiction, season and query revision. Every part must be a nonblank string without surrounding whitespace or a safe integer. Numeric and text identifiers are distinct. Include all parts on both sides. Derive the captured scope from the saved read. Copying today's settings onto it defeats the check.
+- If you know when the baseline was observed, pass `expected.observedAt` in epoch milliseconds. A capture older than that observation is blocked as `invalid`, even if someone verified it later. Equal timestamps are allowed. The baseline may be historical. Omit this property for an undated baseline. Use actual observation times, independent of any dates in the records.
 - Pass `null` for a missing capture. Only declare `full` after checking pagination, truncation and the intended population. Both sets must be full. Pass the advertised count when available, including zero. Omit the property when the source has no count. A matching count cannot establish that a publisher returned every record.
 - Use epoch milliseconds for `now` and `observedAt` and a positive duration in milliseconds for `maxAge`. A read exactly that old is stale. An optional `verifiedAt` must describe an explicit verification between observation and now. It cannot extend freshness.
 - A failed check yields `blocked` with no exceptions. Inspect `reason`. A missing capture, changed or invalid scope, stale read, invalid timestamp or limited set needs attention before comparing. A count mismatch or a hole in an array is treated as limited.
@@ -38,3 +39,9 @@ The host owns identity and field meaning. Parse malformed input before use. Supp
 ## Act on the report
 
 `empty` gives no assurance. `same` means every selected value agreed on at least one pair and there were no exceptions. `review` contains positions and field names. Keep those positions tied to the original arrays. The report omits keys, scope and values. It proves neither authenticity nor a right to publish. Leave fetching, consent, storage, corrections, notifications and authorization with the application.
+
+## Review several sources together
+
+Call `summarizeSnapshots([firstReport, secondReport, null])` with one result per planned comparison. Build that list from the sources you intended to check. Put `null` where a check never ran. A list built only from successful reads hides missing sources.
+
+An empty plan, a missing run, a blocked check or an empty comparison makes the summary `incomplete`. Otherwise it returns `review` if any source needs attention and `same` if all agreed. The `sources` counts separate blocked (including missing), empty, review and same results. The `matched` and `exceptions` totals still include usable comparisons when coverage is incomplete. One ambiguous group counts as one exception. No positions or field names enter the summary. Keep the individual reports locally for investigation.

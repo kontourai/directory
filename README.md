@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.23.0/kontourai-directory-0.23.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`, and `sign-in` needs `openid-client`.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.24.0/kontourai-directory-0.24.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`, and `sign-in` needs `openid-client`.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -103,12 +103,14 @@ after 15 minutes, the second after a day. Later failures use the regular
 interval. A retry never delays a normal check, bypasses a hold or cooldown,
 or preempts a scheduled release. Handle permanent failures separately.
 
-### Comparing snapshots of one schema (0.23.0)
+### Comparing snapshots of one schema (0.24.0)
 
 Use [compareSnapshots](docs/snapshots.md) for two sets of the same kind of
 record. It checks independently supplied scope, source age, completeness
 and declared counts before the host prepares an index or reads row values.
-The guide includes runnable examples and explains what remains uncertain.
+Supply a dated baseline to reject older reads. Use `summarizeSnapshots` to
+count findings across a planned set of comparisons while keeping missing or
+empty sources visible. The guide includes runnable examples.
 
 ### Comparing records across two systems (0.22.0)
 
