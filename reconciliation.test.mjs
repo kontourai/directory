@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareSnapshots, summarizeSnapshots, defineMonitor, reconcileRecords, sourceEvidence, workQueue } from '@kontourai/directory';
+import { prepareIdentity, compareSnapshots, summarizeSnapshots, defineMonitor, reconcileRecords, sourceEvidence, workQueue } from '@kontourai/directory';
 
 const read = { binding: 'v1', observedAt: 10, extent: 'full' };
 const evidence = sourceEvidence('v1', read, 12, 5);
@@ -205,4 +205,37 @@ test('a mixed review preserves findings without exposing records or declaring fu
   }
   assert.equal(summarizeSnapshots([same, review]).state, 'review');
   assert.equal(summarizeSnapshots([same]).state, 'same');
+});
+
+test('scope-safe identity distinguishes collisions only with complete secondary evidence', () => {
+  const a = { title: 'North|workshop', year: 2027, start: 0, end: 12 };
+  const b = { ...a, start: 14, end: 16 };
+  const current = { ...b };
+  const projector = (left, right) => prepareIdentity(left, right,
+    r => [r.title, r.year], r => [r.start, r.end]);
+  const single = projector([a], [current]);
+  assert.equal(single(a), single(current));
+  assert.equal(single({ ...a }), null);
+  for (const [left, right] of [[[a, b], [current]], [[current], [a, b]]]) {
+    const key = projector(left, right);
+    assert.equal(key(b), key(current));
+    assert.notEqual(key(a), key(current));
+    const check = compare(left.map(r => row(key(r))), right.map(r => row(key(r))));
+    assert.equal(check.matched, 1);
+    assert.equal(check.exceptions.length, 1);
+  }
+  for (const partial of [null, undefined, '', ' ', NaN]) {
+    const missing = { ...a, start: partial };
+    const key = projector([missing, b], [current]);
+    assert.equal(key(missing), key(current));
+    assert.equal(compare([row(key(missing)), row(key(b))], [row(key(current))]).exceptions[0].state, 'ambiguous');
+  }
+});
+
+test('events with unknown venues remain unidentified and tuple boundaries cannot collide', () => {
+  const rows = [['a|b', 'c'], ['a', 'b|c'], ['a', null], ['a', 'b|c']];
+  const key = prepareIdentity(rows, [], r => r, () => ['same']);
+  assert.notEqual(key(rows[0]), key(rows[1]));
+  assert.equal(key(rows[2]), null);
+  assert.equal(key(rows[1]), key(rows[3]));
 });
