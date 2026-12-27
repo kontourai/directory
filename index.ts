@@ -788,3 +788,5 @@ export * from "./model-prices.js";
 export * from "./reconciliation.js";
 
 export * from "./provider-cooldown.js";
+
+export * from "./source-permissions.js";

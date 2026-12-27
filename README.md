@@ -329,6 +329,8 @@ keep fetch, validation, storage and publication policy in the host.
 
 ### Source operations
 
+Use [source permissions](docs/source-permissions.md) to check each intended use against the host's current decisions and open requests. A calendar pause can stop collection while previously published events stay available. A listing suppression also blocks bulk reuse.
+
 `sourceRegistry` snapshots server-owned policies. Use `permits(id, use)` before scheduling. Unknown or disabled sources and unlisted uses are denied. Policies specify normal interval, cooldown and maximum observation age in milliseconds. Keep URL validation, site rules and authorization at the point of use.
 
 `sourceEvidence(binding, observation, now, maxAge)` compares an opaque source revision with the saved observation. Change the binding when a URL, release or relevant configuration changes. Supply `verifiedAt` only for an explicit verification of that exact full observation. A partial read or a new URL cannot inherit it. Pass the result to `sourceHealth` alongside host holds, reviews and attempt state. Its action is advice for the operator, never permission to fetch or publish.

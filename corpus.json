@@ -8,12 +8,18 @@
   "landing": "README.md",
   "documents": [
     {
+      "source": "docs/source-permissions.md",
+      "section": "Guides",
+      "covers": ["source-permissions.ts", "source-permissions.test.mjs", "examples/permissions.mjs"]
+    },
+    {
       "source": "docs/snapshots.md",
       "section": "Guides",
       "covers": ["reconciliation.ts", "reconciliation.test.mjs", "examples/snapshots.mjs"]
     }
   ],
   "topics": [
+    { "id": "permissions", "title": "Pause collection and handle a removal request", "source": "docs/source-permissions.md" },
     { "id": "snapshots", "title": "Scope a snapshot comparison and interpret the result", "source": "docs/snapshots.md" }
   ]
 }
