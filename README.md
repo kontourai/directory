@@ -1,6 +1,6 @@
 # @kontourai/directory
 
-A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.24.0/kontourai-directory-0.24.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`, and `sign-in` needs `openid-client`.
+A TypeScript library for independent, curated local directories. Install the [release archive](https://github.com/kontourai/directory/releases/download/v0.27.0/kontourai-directory-0.27.0.tgz) with npm or pnpm. No runtime dependencies are required. The `mcp` entry point needs `@modelcontextprotocol/server`, and `sign-in` needs `openid-client`.
 
 ```js
 import { defineDirectory, sharedSlots } from '@kontourai/directory'
@@ -31,7 +31,7 @@ Run `npm ci && npm test` to build and test with Node 22 or later.
 
 Use a separate database, authentication project, storage, email sender and analytics property per independent site. The library runs in memory. It provides no tenant isolation. A geographic filter cannot be used to isolate customers.
 
-Keep each site's evidence requirements, review roles, item schema, matching policy, pricing and regulatory decisions in the host. A date check never implies seat availability. A workshop may need a prerequisite and tool list where CampFit needs grade eligibility and pickup times.
+Keep each site's evidence requirements, review roles, item schema, matching policy, pricing and regulatory decisions in the host. A date check never implies seat availability. A workshop may need a prerequisite and tool list where a summer camp needs grade eligibility and pickup times.
 
 ### Planning and quality
 

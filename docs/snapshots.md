@@ -48,6 +48,6 @@ An empty plan, a missing run, a blocked check or an empty comparison makes the s
 
 ## Resolve a repeated identity
 
-Call `prepareIdentity(before, after, primary, distinguish)` inside `prepare` after scope and freshness validation. Both functions return ordered parts, each a nonblank trimmed string or safe integer. Keep identifiers, normalized dates and names in the host. Return null for missing facts. Use the returned function on the original rows. Keys are local to this comparison.
+Directory 0.26.0 or later supports repeated identities. Call `prepareIdentity(before, after, primary, distinguish)` inside `prepare` after scope and freshness validation. Both functions return ordered parts, each a nonblank trimmed string or safe integer. Keep identifiers, normalized dates and names in the host. Return null for missing facts. Use the returned function on the original rows. Keys are local to this comparison.
 
 For example, a workshop label and date may identify a single session even when its time changes. When either side has two sessions on that day, supply both start and end as secondary evidence. For listings sharing a venue and title, supply the performance date and time. If any member lacks secondary evidence, the entire group stays ambiguous. Identical secondary values still collide. Missing primary evidence stays unidentified. These results guide review and grant no write authority.
