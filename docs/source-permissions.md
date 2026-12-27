@@ -4,7 +4,7 @@ A publisher can ask you to stop automated reads while leaving a listing visible.
 
 ## Use the register
 
-Construct `sourcePermissions(decisions, holds)` from trusted host storage. Use one register per tenant and product. Supply one current decision per stable source ID and use. Keep prior decisions in the host audit log. Call `check({ source, binding, use, now, item })` with the server clock in milliseconds immediately before each operation.
+Use Directory 0.27.0 or later. Construct `sourcePermissions(decisions, holds)` from trusted host storage. Use one register per tenant and product. Supply one current decision per stable source ID and use. Keep prior decisions in the host audit log. Call `check({ source, binding, use, now, item })` with the server clock in milliseconds immediately before each operation.
 
 | Use | What to check |
 | --- | --- |
