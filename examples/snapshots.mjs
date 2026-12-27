@@ -1,6 +1,6 @@
 // Fictional exports. Run this example in a fresh install of the release.
 import assert from 'node:assert/strict';
-import { compareSnapshots, summarizeSnapshots } from '@kontourai/directory';
+import { prepareIdentity, compareSnapshots, summarizeSnapshots } from '@kontourai/directory';
 
 const clock = { now: 1200, maxAge: 500 };
 const expected = {
@@ -31,16 +31,9 @@ const schedule = {
     { label: 'drawing', hour: 14, fee: null },
   ] },
   prepare(before, after) {
-    const shared = new Set();
-    for (const rows of [before, after]) {
-      const seen = new Set();
-      for (const { label } of rows) {
-        if (seen.has(label)) shared.add(label);
-        seen.add(label);
-      }
-    }
+    const keyOf = prepareIdentity(before, after, row => [row.label], row => [row.hour]);
     return row => ({
-      key: shared.has(row.label) ? JSON.stringify([row.label, row.hour]) : row.label,
+      key: keyOf(row),
       values: { fee: row.fee },
     });
   },

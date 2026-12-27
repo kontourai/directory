@@ -51,11 +51,11 @@ export interface RecordSnapshot<Row> {
 
 type Projection<Row> = (row: Row) => ReconciliationRow;
 
-function scopeKey(parts: RecordSnapshot<unknown>['scope']): string {
+function scopeKey(parts: readonly (string | number | null | undefined)[]): string {
   if (!Array.isArray(parts) || !parts.length) return '';
   const values: (string | number)[] = [];
   for (const part of parts) {
-    if (typeof part === 'string' ? !part || part.trim() !== part : !Number.isSafeInteger(part)) return '';
+    if (part == null || (typeof part === 'string' ? !part || part.trim() !== part : !Number.isSafeInteger(part))) return '';
     values.push(part);
   }
   return JSON.stringify(values);
@@ -169,4 +169,33 @@ export function summarizeSnapshots(reports: readonly (ReturnType<typeof compareS
   const state = !reports.length || sources.blocked || sources.empty ? 'incomplete'
     : sources.review ? 'review' : 'same';
   return { state, sources, matched, exceptions } as const;
+}
+
+/** Build the projection inside compareSnapshots.prepare, after scope and coverage
+ * checks. Use secondary facts only for collisions on either side. If any member
+ * lacks those facts, keep the whole group ambiguous. */
+export function prepareIdentity<Row>(
+  expected: readonly Row[], observed: readonly Row[],
+  primary: (row: Row) => readonly (string | number | null | undefined)[],
+  distinguish: (row: Row) => readonly (string | number | null | undefined)[],
+): (row: Row) => string | null {
+  const groups = new Map<string, { sides: [number, number]; rows: Row[] }>();
+  for (const [side, rows] of [expected, observed].entries()) {
+    for (const row of rows) {
+      const key = scopeKey(primary(row));
+      if (!key) continue;
+      const group = groups.get(key) ?? { sides: [0, 0], rows: [] };
+      group.sides[side]++;
+      group.rows.push(row);
+      groups.set(key, group);
+    }
+  }
+  const keys = new Map<Row, string>();
+  for (const [key, { sides, rows }] of groups) {
+    const split = sides.some(count => count > 1);
+    const parts = split ? rows.map(row => scopeKey(distinguish(row))) : [];
+    const resolved = split && parts.every(Boolean);
+    for (const [i, row] of rows.entries()) keys.set(row, JSON.stringify([key, resolved ? parts[i] : null]));
+  }
+  return row => keys.get(row) ?? null;
 }
