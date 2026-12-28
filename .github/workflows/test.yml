@@ -33,3 +33,4 @@ jobs:
           node monitors.mjs
           node snapshots.mjs
           node permissions.mjs
+          node site-actions.mjs

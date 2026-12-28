@@ -358,6 +358,10 @@ empty denominator. Label independent event counts separately from conversions.
 
 ### Staff helper
 
+Start with the [shared site action pattern](docs/site-actions.md) and its
+[runnable example](examples/site-actions.mjs) when adding a website action
+that a chat or agent should also be able to use.
+
 `createHelper({ tools })` serves one list of tools to a chat, an outside agent and
 a script. Each tool names its inputs and either looks or changes. The host supplies
 the tools, access, storage and routes.
