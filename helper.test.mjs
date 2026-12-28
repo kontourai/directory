@@ -130,3 +130,15 @@ test('scoped plans bind the actor, workspace, resource, visible terms and privat
   assert.equal((await helper.confirm(context, 'finish', {}, plan.revision)).state, 'done');
   assert.deepEqual(writes, [{ privateVersion: 1 }]);
 });
+
+test('empty and sparse scope identifiers cannot produce confirmations', async () => {
+  const helper = createHelper({
+    scope: c => c,
+    tools: [{ kind: 'change', name: 'save', label: 'Save', about: 'Save a record',
+      plan: async () => ({ label: 'Save', summary: 'Save this record?' }),
+      apply: async () => assert.fail('unexpected write') }],
+  });
+  for (const context of [[], Array(2), ['site', , 'record']]) {
+    assert.equal((await helper.call(context, 'save', {})).state, 'refused');
+  }
+});

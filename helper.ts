@@ -200,7 +200,7 @@ export function createHelper<C>(options: {
     // plan too, even when the host supplies a separate record version.
     const scope = options.scope?.(context);
     if (options.scope && (!Array.isArray(scope) || !scope.length ||
-      scope.some(part => typeof part === 'string' ? !part.trim() : !Number.isSafeInteger(part)))) {
+      Array.from(scope).some(part => typeof part === 'string' ? !part.trim() : !Number.isSafeInteger(part)))) {
       throw new HelperError('Choose a workspace before preparing a change.');
     }
     const revision = await fingerprint(scope ? [scope, tool.name, input, plan, basis] : [tool.name, input, basis ?? plan]);
