@@ -102,3 +102,43 @@ test('spending stops at the limit, even for calls at the same time', async () =>
   const before = total(); await assert.rejects(failing('RATE_LIMITED').invoke(request)); assert.equal(total(), before);
   await assert.rejects(failing('ABORTED').invoke(request)); assert.ok(total() > before + 0.003);
 });
+
+test('scoped plans bind the actor, workspace, resource, visible terms and private version', async () => {
+  const writes = [];
+  const context = { user: 'person', site: 'example', item: 7, version: 1, title: 'Original', allowed: true };
+  const helper = createHelper({
+    scope: c => [c.user, c.site, c.item],
+    tools: [{
+      kind: 'change', name: 'finish', label: 'Finish', about: 'Complete a task', allowed: c => c.allowed,
+      plan: async c => ({ label: 'Finish', summary: c.title, basis: { privateVersion: c.version } }),
+      apply: async (_, input, basis) => { writes.push(basis); return { summary: 'Finished' }; },
+    }],
+  });
+  const plan = await helper.call(context, 'finish', {});
+  assert.equal(plan.state, 'confirm');
+  assert.doesNotMatch(JSON.stringify(plan), /privateVersion|person|example/);
+  for (const change of [{ user: 'second' }, { site: 'second' }, { item: 8 }, { version: 2 }, { title: 'Updated' }]) {
+    const next = await helper.confirm({ ...context, ...change }, 'finish', {}, plan.revision);
+    assert.equal(next.state, 'confirm');
+    assert.notEqual(next.revision, plan.revision);
+    assert.doesNotMatch(JSON.stringify(next), /privateVersion/);
+  }
+  for (const change of [{ allowed: false }, { site: ' ' }, { item: NaN }]) {
+    assert.equal((await helper.confirm({ ...context, ...change }, 'finish', {}, plan.revision)).state, 'refused');
+  }
+  assert.deepEqual(writes, []);
+  assert.equal((await helper.confirm(context, 'finish', {}, plan.revision)).state, 'done');
+  assert.deepEqual(writes, [{ privateVersion: 1 }]);
+});
+
+test('empty and sparse scope identifiers cannot produce confirmations', async () => {
+  const helper = createHelper({
+    scope: c => c,
+    tools: [{ kind: 'change', name: 'save', label: 'Save', about: 'Save a record',
+      plan: async () => ({ label: 'Save', summary: 'Save this record?' }),
+      apply: async () => assert.fail('unexpected write') }],
+  });
+  for (const context of [[], Array(2), ['site', , 'record']]) {
+    assert.equal((await helper.call(context, 'save', {})).state, 'refused');
+  }
+});

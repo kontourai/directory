@@ -43,7 +43,8 @@ export interface LookTool<C> extends ToolBase<C> { kind: 'look'; run(context: C,
 export interface ChangeTool<C> extends ToolBase<C> {
   kind: 'change';
   plan(context: C, input: HelperValues): Promise<HelperPlan>;
-  apply(context: C, input: HelperValues): Promise<HelperReport>;
+  /** The basis from the matching server-side replan, for the host's atomic version check. */
+  apply(context: C, input: HelperValues, basis?: unknown): Promise<HelperReport>;
 }
 export type HelperTool<C> = LookTool<C> | ChangeTool<C>;
 
@@ -178,6 +179,8 @@ const asksForHelp = /^(?:hi|hello|hey|help|good (?:morning|afternoon|evening)|wh
 
 export function createHelper<C>(options: {
   tools: readonly HelperTool<C>[];
+  /** Stable server-side identifiers for the person, workspace and resource being reviewed. */
+  scope?(context: C): readonly (string | number)[];
   /** Turn one of the host's own expected errors into words for the person. Anything else is thrown. */
   explain?(error: unknown): string | null;
 }) {
@@ -193,7 +196,15 @@ export function createHelper<C>(options: {
   const noTool = (name: string): HelperOutcome => ({ state: 'refused', tool: cut(clean(name), 40), message: 'That is not something you can do here.' });
   const planned = async (tool: ChangeTool<C>, context: C, input: HelperValues) => {
     const { basis, ...plan } = await tool.plan(context, input);
-    return { plan, revision: await fingerprint([tool.name, input, basis ?? plan]) };
+    // Preserve existing unscoped revisions. For scoped tools bind the displayed
+    // plan too, even when the host supplies a separate record version.
+    const scope = options.scope?.(context);
+    if (options.scope && (!Array.isArray(scope) || !scope.length ||
+      Array.from(scope).some(part => typeof part === 'string' ? !part.trim() : !Number.isSafeInteger(part)))) {
+      throw new HelperError('Choose a workspace before preparing a change.');
+    }
+    const revision = await fingerprint(scope ? [scope, tool.name, input, plan, basis] : [tool.name, input, basis ?? plan]);
+    return { plan, revision, basis };
   };
 
   /** Look something up, or plan a change. Nothing on the site is different afterwards. */
@@ -203,7 +214,8 @@ export function createHelper<C>(options: {
     try {
       const input = readHelperInput(tool, raw);
       if (tool.kind === 'look') return { state: 'done', tool: name, report: await tool.run(context, input) };
-      return { state: 'confirm', tool: name, input, ...await planned(tool, context, input) };
+      const { plan, revision } = await planned(tool, context, input);
+      return { state: 'confirm', tool: name, input, plan, revision };
     } catch (error) { return refused(name, error); }
   }
   /** Do what was planned, for the person who confirmed it. Call this only from something they pressed. */
@@ -213,8 +225,8 @@ export function createHelper<C>(options: {
     try {
       const input = readHelperInput(tool, raw), now = await planned(tool, context, input);
       // It is not what they saw, so they look again.
-      if (now.revision !== revision) return { state: 'confirm', tool: name, input, ...now, plan: { ...now.plan, summary: `This changed since you looked. ${now.plan.summary}` } };
-      return { state: 'done', tool: name, report: await tool.apply(context, input) };
+      if (now.revision !== revision) return { state: 'confirm', tool: name, input, revision: now.revision, plan: { ...now.plan, summary: `This changed since you looked. ${now.plan.summary}` } };
+      return { state: 'done', tool: name, report: await tool.apply(context, input, now.basis) };
     } catch (error) { return refused(name, error); }
   }
 
