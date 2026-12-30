@@ -8,6 +8,11 @@
   "landing": "README.md",
   "documents": [
     {
+      "source": "docs/drafts.md",
+      "section": "Guides",
+      "covers": ["drafts.ts", "drafts.test.mjs", "examples/drafts.mjs"]
+    },
+    {
       "source": "docs/site-actions.md",
       "section": "Guides",
       "covers": ["helper.ts", "helper.test.mjs", "examples/site-actions.mjs"]
@@ -24,6 +29,7 @@
     }
   ],
   "topics": [
+    { "id": "drafts", "title": "Compare revisions before handing one draft to review", "source": "docs/drafts.md" },
     { "id": "site-actions", "title": "Share site actions across buttons, chat and agents", "source": "docs/site-actions.md" },
     { "id": "permissions", "title": "Pause collection and handle a removal request", "source": "docs/source-permissions.md" },
     { "id": "snapshots", "title": "Scope a snapshot comparison and interpret the result", "source": "docs/snapshots.md" }
