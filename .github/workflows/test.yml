@@ -35,3 +35,4 @@ jobs:
           node permissions.mjs
           node site-actions.mjs
           node drafts.mjs
+          node editorial-memory.mjs

@@ -1,3 +1,5 @@
+import { outcomeRate } from './admin-operations.js';
+
 /** In-memory editing for one authorized brief. The host owns access, validation,
  * generation, rendering, evidence, durable review and publication. */
 export interface Draft<T> {
@@ -86,4 +88,68 @@ export function createDraftHistory<T>(initial: readonly Draft<T>[]) {
     get versions(): readonly DraftVersion<T>[] { return structuredClone(versions); },
     get decisions(): readonly DraftDecision[] { return structuredClone(decisions); },
   };
+}
+
+export interface DraftScope {
+  readonly product: string;
+  readonly brief: string;
+}
+
+/** One editor session. Only nominate opaque, versioned references to host-owned
+ * examples or guidance. A fresh handle prevents reuse of a withdrawn choice. */
+export function createDraftMemory({ product, brief }: DraftScope) {
+  required(product);
+  required(brief);
+  const nominations = new Map<symbol, string>();
+  return {
+    nominate(reference: string) {
+      required(reference);
+      for (const [handle, existing] of nominations) if (existing === reference) return handle;
+      const handle = Symbol();
+      nominations.set(handle, reference);
+      return handle;
+    },
+    withdraw(handle: symbol) { nominations.delete(handle); },
+    invalidate() { nominations.clear(); },
+    /** Supply only the handles explicitly chosen for this request. */
+    forRequest(scope: DraftScope, chosen: readonly symbol[] = []) {
+      if (scope.product !== product || scope.brief !== brief) throw new Error('Draft scope changed');
+      return Array.from(new Set(chosen), handle => {
+        const reference = nominations.get(handle);
+        if (!reference) throw new Error('Unknown draft nomination');
+        return reference;
+      });
+    },
+  };
+}
+
+export interface DraftFeedback {
+  readonly outcome: 'unchanged' | 'refined' | 'pass' | 'unsupported' | 'other';
+  readonly reviewMs: number;
+  readonly corrections: number;
+  readonly costUsd?: number | null;
+}
+
+/** One final outcome per contribution in a single product. Include the cost
+ * of unsuccessful attempts. Missing prices make the unit cost unknown. */
+export function summarizeDraftFeedback(rows: readonly DraftFeedback[]) {
+  const counts = { unchanged: 0, refined: 0, pass: 0, unsupported: 0, other: 0 };
+  let reviewMs = 0, corrections = 0, knownCostUsd = 0, unknownCosts = 0;
+  for (const { outcome, reviewMs: elapsed, corrections: fixes, costUsd } of rows) {
+    if (typeof outcome !== 'string' || !Object.hasOwn(counts, outcome)) throw new Error('Invalid draft outcome');
+    counts[outcome]++;
+    if (!Number.isSafeInteger(elapsed) || elapsed < 0 || !Number.isSafeInteger(reviewMs + elapsed) ||
+        !Number.isSafeInteger(fixes) || fixes < 0 || !Number.isSafeInteger(corrections + fixes))
+      throw new RangeError('Invalid draft measures');
+    reviewMs += elapsed;
+    corrections += fixes;
+    if (costUsd == null) unknownCosts++;
+    else if (!Number.isFinite(costUsd) || costUsd < 0 || !Number.isFinite(knownCostUsd + costUsd))
+      throw new RangeError('Invalid draft cost');
+    else knownCostUsd += costUsd;
+  }
+  const accepted = counts.unchanged + counts.refined;
+  return { counts, accepted, acceptedPercent: outcomeRate(accepted, rows.length),
+    reviewMs, corrections, knownCostUsd, unknownCosts,
+    costPerAcceptedUsd: accepted && !unknownCosts ? knownCostUsd / accepted : null };
 }
