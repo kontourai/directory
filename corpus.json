@@ -10,7 +10,7 @@
     {
       "source": "docs/drafts.md",
       "section": "Guides",
-      "covers": ["drafts.ts", "drafts.test.mjs", "examples/drafts.mjs"]
+      "covers": ["drafts.ts", "drafts.test.mjs", "examples/drafts.mjs", "editorial-memory.test.mjs", "examples/editorial-memory.mjs"]
     },
     {
       "source": "docs/site-actions.md",

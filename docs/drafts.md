@@ -16,3 +16,21 @@ Decisions and versions are copied on read. Keep them local to the editor. For a 
 ## Composing with other tools
 
 A [staff helper](site-actions.md) lookup can supply the initial alternatives. A site that already has a review open can send the one selected correction into that review. Otherwise it can prepare a pending proposal. Keep every confirmation out of the tool list available to models. The history is mutable UI state, so never trust a client's selection or basis as a server-side approval.
+
+## Choose examples for one request
+
+The [local example](../examples/editorial-memory.mjs) uses `createDraftMemory({ product, brief })` from `@kontourai/directory/drafts`. Create one instance per authorized editor session and product brief. Use exact, nonempty scope keys. Keep the catalog and permissions in the host.
+
+1. Offer a separate action to nominate an example, preference or rejection rule. Call `memory.nominate(reference)` with an opaque key for a specific version. Keep the returned symbol beside the editor's control. Repeating a nomination returns the same handle. Shortlisting, approval and feedback never nominate anything.
+2. Start each request with no examples. Pass only handles the editor picked this time to `memory.forRequest(currentScope, picked)`. It returns distinct references in selection order. A different product or brief, an unknown handle or a withdrawn choice rejects the whole request. Resolve the references against the current authorized catalog. Never put user data, draft text or free-form feedback in the keys.
+3. Call `memory.withdraw(handle)` to remove one nomination or `memory.invalidate()` to clear all, including on access or session changes. Invalidate the related draft preview too. Recheck the original picks and scope before dispatch and after asynchronous work. Discard stale results. Withdrawal cannot recall data already sent.
+
+Only the host can supply reviewed material to a writer. The module keeps references in memory for this session and has no storage, network or training behavior.
+
+## Measure review outcomes
+
+Call `summarizeDraftFeedback(rows)` separately per product and reporting window. Supply one final row per reviewed contribution. Use `unchanged` for acceptance as written, `refined` for acceptance after editing, `pass` for a discretionary rejection, `unsupported` for insufficient evidence and `other` for remaining rejections. Count a contribution once even if revised repeatedly.
+
+Supply whole nonnegative `reviewMs` and `corrections` (post-publication fixes). Update the original count when a correction arrives. Include all attempts in `costUsd`, allocating shared calls only once. The root package's `modelCost` can price usage. Use zero for known free work and null or omission for unknown spend.
+
+The summary returns outcome counts, total accepted, rounded percent accepted across reviewed contributions, total review milliseconds and corrections, known USD subtotal and number of unpriced contributions. Cost per acceptance divides all spend, including rejections, by unchanged plus refined acceptances. It is null when any cost is unknown or nothing was accepted. An empty window has no acceptance percentage. Keep text, identifiers and individual records out of reporting.

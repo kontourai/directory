@@ -361,7 +361,9 @@ empty denominator. Label independent event counts separately from conversions.
 [Compare alternatives](docs/drafts.md) before preparing a change. The optional
 `@kontourai/directory/drafts` entry point keeps version history and feedback
 for one brief in memory. The [example](examples/drafts.mjs) tries both a
-description and a structured set of cards. Use a build containing this addition.
+description and a structured set of cards. Editors can also [choose examples for
+one request](docs/drafts.md#choose-examples-for-one-request) and summarize
+outcomes without including the text. Use a build containing these additions.
 
 ### Staff helper
 
