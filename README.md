@@ -356,6 +356,13 @@ Neither operation grants permission to publish, approve or change access.
 `outcomeRate` computes events per 100 opportunities, returning null for an
 empty denominator. Label independent event counts separately from conversions.
 
+### Editorial drafts
+
+[Compare alternatives](docs/drafts.md) before preparing a change. The optional
+`@kontourai/directory/drafts` entry point keeps version history and feedback
+for one brief in memory. The [example](examples/drafts.mjs) tries both a
+description and a structured set of cards. Use a build containing this addition.
+
 ### Staff helper
 
 Start with the [shared site action pattern](docs/site-actions.md) and its

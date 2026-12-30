@@ -34,3 +34,4 @@ jobs:
           node snapshots.mjs
           node permissions.mjs
           node site-actions.mjs
+          node drafts.mjs

@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./drafts": {
+      "types": "./dist/drafts.d.ts",
+      "import": "./dist/drafts.js"
+    },
     "./mcp": {
       "types": "./dist/mcp.d.ts",
       "import": "./dist/mcp.js"
@@ -22,7 +26,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --ignoreConfig --declaration --outDir dist --target ES2022 --module NodeNext --strict --skipLibCheck index.ts mcp.ts sign-in.ts",
+    "build": "tsc --ignoreConfig --declaration --outDir dist --target ES2022 --module NodeNext --strict --skipLibCheck index.ts drafts.ts mcp.ts sign-in.ts",
     "prepack": "npm run build",
     "test": "npm run build && node --test *.test.mjs test.mjs"
   },
